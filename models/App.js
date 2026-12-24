@@ -56,6 +56,12 @@ const App = sequelize.define(
       allowNull: true,
       defaultValue: null,
     },
+    // Optional switch assignment; null means the app has no HA control.
+    homeAssistantEntity: {
+      type: DataTypes.STRING,
+      allowNull: true,
+      defaultValue: null,
+    },
     // null = created by hand; 'docker' / 'kubernetes' = owned by that sync.
     source: {
       type: DataTypes.STRING,

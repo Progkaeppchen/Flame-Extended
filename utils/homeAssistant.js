@@ -2,6 +2,7 @@ const { readFile, writeFile, rename, unlink } = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const { join } = require('node:path');
 const ErrorResponse = require('./ErrorResponse');
+const { isSwitchEntity } = require('./homeAssistantEntity');
 
 const DEFAULT = { enabled: false, url: '', token: '' };
 const CONFIG_PATH = join(__dirname, '../data/home-assistant.json');
@@ -78,14 +79,14 @@ const createSettingsStore = (file = CONFIG_PATH) => ({
 
 const settingsStore = createSettingsStore();
 
-// No automatic polling and no service actions in this release. Deliberately
-// disable redirects to avoid forwarding the credential to another endpoint.
+// Read only, on demand. Deliberately disable redirects to avoid forwarding
+// the credential to another endpoint.
 // TLS verification uses Node's default trust store, never bypass it.
-const testConnection = async (settings, fetchImpl = fetch) => {
+const requestJson = async (settings, path, maxBytes, fetchImpl) => {
   if (!settings.url || !settings.token) {
     throw new ErrorResponse('Save a Home Assistant URL and access token first.', 400);
   }
-  const url = normalizeUrl(settings.url) + '/api/';
+  const url = normalizeUrl(settings.url) + path;
   let res;
   try {
     res = await fetchImpl(url, {
@@ -105,7 +106,7 @@ const testConnection = async (settings, fetchImpl = fetch) => {
     await res.body?.cancel().catch(() => {});
     throw new ErrorResponse('Home Assistant returned an unexpected HTTP status.', 502);
   }
-  // The documented status response is tiny. Bound the bytes read and never
+  // Bound the bytes read and never
   // reflect response bodies (or fetch error details) to the browser or logs.
   let data;
   try {
@@ -117,7 +118,7 @@ const testConnection = async (settings, fetchImpl = fetch) => {
         const { done, value } = await reader.read();
         if (done) break;
         length += value.byteLength;
-        if (length > 4096) throw new Error('Response too large');
+        if (length > maxBytes) throw new Error('Response too large');
         chunks.push(Buffer.from(value));
       }
     } finally {
@@ -127,10 +128,40 @@ const testConnection = async (settings, fetchImpl = fetch) => {
   } catch {
     throw new ErrorResponse('The server did not return a valid Home Assistant API response.', 502);
   }
+  return data;
+};
+
+const testConnection = async (settings, fetchImpl = fetch) => {
+  const data = await requestJson(settings, '/api/', 4096, fetchImpl);
   if (data?.message !== 'API running.') {
     throw new ErrorResponse('The server did not return a valid Home Assistant API response.', 502);
   }
   return { connected: true };
 };
 
-module.exports = { DEFAULT, normalizeUrl, publicSettings, validateSettings, createSettingsStore, settingsStore, testConnection };
+// The browser never supplies a URL, token or API path. HA's states API returns
+// all readable entities; project only the switch ID, friendly name and state.
+// No automatic polling, no service call, and no raw HA attributes or context.
+const getSwitches = async (settings, fetchImpl = fetch) => {
+  if (!settings.enabled) return { enabled: false, switches: [] };
+  const data = await requestJson(settings, '/api/states', 16 * 1024 * 1024, fetchImpl);
+  if (!Array.isArray(data)) {
+    throw new ErrorResponse('The server did not return valid Home Assistant states.', 502);
+  }
+  const unique = new Map();
+  for (const item of data) {
+    if (!isSwitchEntity(item?.entity_id)) continue;
+    const entityId = item.entity_id;
+    const friendly = item.attributes?.friendly_name;
+    const name = typeof friendly === 'string' && friendly.trim()
+      ? friendly.trim().slice(0, 255) : entityId;
+    const state = ['on', 'off', 'unavailable', 'unknown'].includes(item.state)
+      ? item.state : 'unknown';
+    unique.set(entityId, { entityId, name, state });
+  }
+  const switches = [...unique.values()].sort((a, b) =>
+    a.name.localeCompare(b.name) || a.entityId.localeCompare(b.entityId));
+  return { enabled: true, switches };
+};
+
+module.exports = { DEFAULT, normalizeUrl, publicSettings, validateSettings, createSettingsStore, settingsStore, testConnection, getSwitches };

@@ -8,6 +8,8 @@ export interface NewApp {
   description: string;
   statusCheckEnabled: boolean;
   statusCheckUrl: string;
+  // Optional on older API responses; null means no assignment.
+  homeAssistantEntity?: string | null;
 }
 
 export interface App extends Model, NewApp {

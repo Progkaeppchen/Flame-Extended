@@ -73,7 +73,7 @@ export const Apps = (props: Props): JSX.Element => {
   return (
     <Container>
       <Modal isOpen={modalIsOpen} setIsOpen={setModalIsOpen}>
-        <AppForm modalHandler={toggleModal} />
+        <AppForm modalHandler={toggleModal} isOpen={modalIsOpen} />
       </Modal>
 
       <Headline

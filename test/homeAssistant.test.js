@@ -4,7 +4,7 @@ const { mkdtemp, rm, stat } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
-  DEFAULT, normalizeUrl, validateSettings, publicSettings, createSettingsStore, testConnection,
+  DEFAULT, normalizeUrl, validateSettings, publicSettings, createSettingsStore, testConnection, getSwitches,
 } = require('../utils/homeAssistant');
 
 const url = 'http://192.168.1.2:8123';
@@ -75,4 +75,44 @@ test('connection rejects unauthorized, HTML, oversized and unexpected responses'
 
 test('incomplete settings do not make a network request', async () => {
   await assert.rejects(testConnection(DEFAULT, async () => assert.fail('Unexpected fetch')), { statusCode: 400 });
+});
+
+test('switch discovery uses the saved origin and returns only safe switch summaries', async () => {
+  const result = await getSwitches(config, async (address, options) => {
+    assert.equal(address, url + '/api/states');
+    assert.equal(options.headers.Authorization, 'Bearer ' + token);
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
+    assert.ok(options.signal);
+    return new Response(JSON.stringify([
+      { entity_id: 'sensor.temperature', state: '21', attributes: { friendly_name: 'Temperature' } },
+      { entity_id: 'switch.paperless', state: 'off', attributes: { friendly_name: 'Paperless', secret: token } },
+      { entity_id: 'switch.jellyfin', state: 'on', attributes: { friendly_name: 'Jellyfin' }, context: { user_id: 'private' } },
+      { entity_id: 'switch.missing', state: 'unavailable' },
+      { entity_id: 'switch.weird', state: 'unexpected', attributes: { friendly_name: 'Weird' } },
+      { entity_id: 'switch.bad/path', state: 'on' },
+      null,
+    ]));
+  });
+  assert.deepEqual(result, { enabled: true, switches: [
+    { entityId: 'switch.jellyfin', name: 'Jellyfin', state: 'on' },
+    { entityId: 'switch.paperless', name: 'Paperless', state: 'off' },
+    { entityId: 'switch.missing', name: 'switch.missing', state: 'unavailable' },
+    { entityId: 'switch.weird', name: 'Weird', state: 'unknown' },
+  ] });
+  assert.ok(!JSON.stringify(result).includes(token));
+});
+
+test('disabled discovery does not contact HA and errors never echo raw response', async () => {
+  assert.deepEqual(await getSwitches(DEFAULT, async () => assert.fail('Unexpected fetch')),
+    { enabled: false, switches: [] });
+  for (const response of [
+    new Response(token, { status: 401 }),
+    new Response(JSON.stringify({ secret: token })),
+    new Response('<html>login</html>'),
+    new Response('x'.repeat(16 * 1024 * 1024 + 1)),
+  ]) {
+    await assert.rejects(getSwitches(config, async () => response), (error) =>
+      error.statusCode === 502 && !error.message.includes(token));
+  }
 });

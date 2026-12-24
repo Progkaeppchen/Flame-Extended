@@ -11,11 +11,18 @@ test('only authenticated clients can read, save, clear or test; token is write-o
   let settings = { ...DEFAULT };
   let reads = 0;
   let checks = 0;
+  let lists = 0;
   const app = express();
   app.use(express.json());
   app.use('/ha', createRouter({
     store: { read: async () => { reads++; return settings; }, write: async (value) => { settings = value; } },
     check: async (value) => { checks++; assert.equal(value.token, 'test.token'); return { connected: true }; },
+    list: async (value) => {
+      lists++;
+      assert.equal(value.token, 'test.token');
+      assert.equal(value.url, 'http://ha:8123');
+      return { enabled: true, switches: [{ entityId: 'switch.jellyfin', name: 'Jellyfin', state: 'on' }] };
+    },
   }));
   app.use((err, req, res, next) => res.status(err.statusCode || 500).json({ error: err.message }));
   const server = await new Promise((resolve) => {
@@ -29,19 +36,24 @@ test('only authenticated clients can read, save, clear or test; token is write-o
   });
   try {
     const config = { enabled: true, url: 'http://ha:8123', token: 'test.token' };
-    for (const [method, path, body] of [['GET', '/settings'], ['PUT', '/settings', config], ['POST', '/test', {}], ['DELETE', '/settings']]) {
+    for (const [method, path, body] of [['GET', '/settings'], ['GET', '/switches'], ['PUT', '/settings', config], ['POST', '/test', {}], ['DELETE', '/settings']]) {
       const guest = await send(method, path, body);
       assert.equal(guest.status, 401);
       await guest.text();
     }
     assert.equal(reads, 0);
     assert.equal(checks, 0);
+    assert.equal(lists, 0);
     const saved = await send('PUT', '/settings', config, true);
     assert.equal(saved.status, 200);
     assert.equal(saved.headers.get('cache-control'), 'no-store');
     assert.deepEqual((await saved.json()).data, { enabled: true, url: config.url, hasToken: true });
     const read = await send('GET', '/settings', undefined, true);
     assert.deepEqual((await read.json()).data, { enabled: true, url: config.url, hasToken: true });
+    const entities = await send('GET', '/switches?url=http://wrong&token=wrong', undefined, true);
+    assert.equal(entities.headers.get('cache-control'), 'no-store');
+    assert.deepEqual((await entities.json()).data, { enabled: true, switches: [{ entityId: 'switch.jellyfin', name: 'Jellyfin', state: 'on' }] });
+    assert.equal(lists, 1);
     const checked = await send('POST', '/test', { url: 'http://wrong', token: 'wrong' }, true);
     assert.deepEqual((await checked.json()).data, { connected: true });
     assert.equal(checks, 1);
