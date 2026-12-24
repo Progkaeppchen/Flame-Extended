@@ -88,7 +88,7 @@ export const HomeAssistantEntityPicker = ({ value, onChange }: Props): JSX.Eleme
           </option>
         ))}
       </select>
-      <span>Assign a switch to enable future container control for this application.</span>
+      <span>Assign a switch to show start/stop controls on the dashboard.</span>
       <span role="status" aria-live="polite">
         {loading ? 'Loading switches…' : error ? error :
           result?.enabled === false ? 'Home Assistant is disabled in Settings.' :

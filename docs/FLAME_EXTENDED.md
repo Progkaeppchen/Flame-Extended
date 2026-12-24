@@ -1,7 +1,7 @@
-# Flame Extended 0.2.0 (development preview)
+# Flame Extended 0.3.0 (development preview)
 
 Based on Flame-Revamped 2.0.0. The upstream license and existing features are retained.
-The upstream application version remains 2.0.0 in this preview; 0.2.0 identifies
+The upstream application version remains 2.0.0 in this preview; 0.3.0 identifies
 the Extended feature milestone.
 
 ## Home Assistant connection
@@ -25,7 +25,7 @@ recommended for both browser-to-Flame and Flame-to-HA connections. HTTP sends
 credentials without transport encryption; only use it on a trusted private network.
 The connection test refuses redirects and does not disable TLS validation.
 
-## Assign switches to applications (0.2.0)
+## Assign switches to applications (since 0.2.0)
 
 Open Applications > Edit and edit an application (or add one). Choose a Home
 Assistant switch using the search field and dropdown. No switch assigned means
@@ -33,15 +33,34 @@ the application works exactly as before. Search by visible name or entity ID.
 State is a read-only snapshot, updated when opening the editor or selecting
 Refresh switches. A saved assignment remains editable even if the integration is
 disabled, unreachable or the switch has disappeared. Only an authenticated user
-can see switches or saved assignments; there are no home screen controls yet.
+can see switches or saved assignments.
 
 The server reads GET /api/states only from the saved HA origin and returns a
-minimal projection of switch entities. No raw state attributes, service calls,
-Docker socket, background polling, or probes of the application's URL are added.
+minimal projection of switch entities. No raw state attributes or Docker socket are exposed.
 The nullable apps.homeAssistantEntity column is added by migration 10. Legacy
 apps and backups remain unassigned by default. JSON exports include assignments
 but not the HA credential file. Back up the entire appdata directory while the
 container is stopped before upgrading; do not share that backup.
+
+## Start and stop controls (0.3.0)
+
+Assigned apps display a separate 44px button on authenticated dashboards: green
+play for off, red stop for on, grey question mark for unknown/unavailable, and
+a spinner while a command waits for confirmation. Unassigned and guest cards
+retain the original layout. Opening an app still navigates to its link only.
+The dashboard reads HA state every 15 seconds while visible and every 4 seconds
+while a command is pending; hidden tabs and guests do not poll. This reads HA's
+existing states, not the application URL and not the disks. It is not a health
+check: on means HA reports the switch on, not that the app web server is ready.
+
+Only the stored switch for the application ID can be targeted. The server checks
+the current HA state and rechecks the mapping and settings before calling
+switch.turn_on or switch.turn_off. It never uses toggle. Multiple simultaneous
+commands and duplicate mappings are guarded server-side. An unconfirmed command
+is held for up to 60 seconds after the request finishes; no automatic service
+retry is performed. Errors and unavailable states prevent blind switching.
+Actual stack sequencing belongs to Home Assistant and the next milestone.
+No database migration is needed for 0.3.0.
 
 ## Test build
 
@@ -51,6 +70,6 @@ the original Flame container is stopped. Never mount the live volume twice.
 The copy must be writable by UID 1000. The test container needs PASSWORD and does
 not need the Docker socket or any additional Tailscale container.
 
-    docker build -f .docker/Dockerfile.multiarch -t flame-extended:0.2.0 .
+    docker build -f .docker/Dockerfile.multiarch -t flame-extended:0.3.0 .
 
 Run the server tests and client type check/build via the existing CI workflow.

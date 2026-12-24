@@ -79,10 +79,10 @@ const createSettingsStore = (file = CONFIG_PATH) => ({
 
 const settingsStore = createSettingsStore();
 
-// Read only, on demand. Deliberately disable redirects to avoid forwarding
+// Requests are on demand. Deliberately disable redirects to avoid forwarding
 // the credential to another endpoint.
 // TLS verification uses Node's default trust store, never bypass it.
-const requestJson = async (settings, path, maxBytes, fetchImpl) => {
+const requestJson = async (settings, path, maxBytes, fetchImpl, { method = 'GET', body, timeout = 8000 } = {}) => {
   if (!settings.url || !settings.token) {
     throw new ErrorResponse('Save a Home Assistant URL and access token first.', 400);
   }
@@ -90,10 +90,11 @@ const requestJson = async (settings, path, maxBytes, fetchImpl) => {
   let res;
   try {
     res = await fetchImpl(url, {
-      method: 'GET',
-      headers: { Authorization: 'Bearer ' + settings.token, Accept: 'application/json' },
+      method,
+      headers: { Authorization: 'Bearer ' + settings.token, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
       redirect: 'error',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(timeout),
     });
   } catch {
     throw new ErrorResponse('Could not reach Home Assistant. Check the URL, network and TLS certificate.', 502);
@@ -141,7 +142,7 @@ const testConnection = async (settings, fetchImpl = fetch) => {
 
 // The browser never supplies a URL, token or API path. HA's states API returns
 // all readable entities; project only the switch ID, friendly name and state.
-// No automatic polling, no service call, and no raw HA attributes or context.
+// No service calls from discovery; no raw HA attributes or context.
 const getSwitches = async (settings, fetchImpl = fetch) => {
   if (!settings.enabled) return { enabled: false, switches: [] };
   const data = await requestJson(settings, '/api/states', 16 * 1024 * 1024, fetchImpl);
@@ -164,4 +165,25 @@ const getSwitches = async (settings, fetchImpl = fetch) => {
   return { enabled: true, switches };
 };
 
-module.exports = { DEFAULT, normalizeUrl, publicSettings, validateSettings, createSettingsStore, settingsStore, testConnection, getSwitches };
+const ensureSwitch = (settings, entityId) => {
+  if (!settings.enabled) throw new ErrorResponse('Home Assistant integration is disabled.', 409);
+  if (!isSwitchEntity(entityId)) throw new ErrorResponse('Invalid Home Assistant switch assignment.', 400);
+};
+
+const readSwitchState = async (settings, entityId, fetchImpl = fetch) => {
+  ensureSwitch(settings, entityId);
+  const data = await requestJson(settings, '/api/states/' + encodeURIComponent(entityId), 1024 * 1024, fetchImpl);
+  if (data?.entity_id !== entityId) throw new ErrorResponse('Invalid Home Assistant state response.', 502);
+  return ['on', 'off', 'unavailable', 'unknown'].includes(data.state) ? data.state : 'unknown';
+};
+
+const setSwitchState = async (settings, entityId, target, fetchImpl = fetch) => {
+  ensureSwitch(settings, entityId);
+  if (target !== 'on' && target !== 'off') throw new ErrorResponse('Invalid switch action.', 400);
+  // Only these two fixed services are allowed. The caller resolves the entity
+  // from the stored application, not from an arbitrary client target.
+  await requestJson(settings, '/api/services/switch/' + (target === 'on' ? 'turn_on' : 'turn_off'),
+    16 * 1024 * 1024, fetchImpl, { method: 'POST', body: { entity_id: entityId }, timeout: 25000 });
+};
+
+module.exports = { DEFAULT, normalizeUrl, publicSettings, validateSettings, createSettingsStore, settingsStore, testConnection, getSwitches, readSwitchState, setSwitchState };

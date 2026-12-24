@@ -28,14 +28,17 @@ import { SortableItem } from '../../UI/SortableItem/SortableItem';
 import { rebuildOrderFromPinned } from '../../../utility';
 import { useDragClickGuard } from '../../../hooks/useDragClickGuard';
 
+import { GridControls } from './useHomeAssistantControls';
+
 interface Props {
   apps: App[];
+  controls: GridControls;
 }
 
 // Drag-reorderable app grid. Loaded lazily by AppGrid (React.lazy) so that
 // @dnd-kit is only downloaded when reordering is actually possible
 // (authenticated, custom order); guests get the plain grid.
-export const AppGridSortable = ({ apps }: Props): JSX.Element => {
+export const AppGridSortable = ({ apps, controls }: Props): JSX.Element => {
   const { apps: allApps } = useSelector((state: State) => state.apps);
   const dispatch = useDispatch();
   const { reorderApps } = bindActionCreators(actionCreators, dispatch);
@@ -88,7 +91,11 @@ export const AppGridSortable = ({ apps }: Props): JSX.Element => {
         <div className={classes.AppGrid}>
           {apps.map((app: App): JSX.Element => (
             <SortableItem key={app.id} id={app.id}>
-              <AppCard app={app} />
+              <AppCard app={app}
+                control={controls.states[app.id]}
+                busy={controls.busyEntities.includes(app.homeAssistantEntity || '')}
+                onControl={controls.command}
+              />
             </SortableItem>
           ))}
         </div>

@@ -5,23 +5,23 @@
    narrower screen never shows more columns than the wide-screen setting. */
 .AppGrid {
   display: grid;
-  grid-template-columns: repeat(1, 1fr);
+  grid-template-columns: repeat(1, minmax(0, 1fr));
 }
 
 @media (min-width: 430px) {
   .AppGrid {
-    grid-template-columns: repeat(var(--apps-cols-sm, 2), 1fr);
+    grid-template-columns: repeat(var(--apps-cols-sm, 2), minmax(0, 1fr));
   }
 }
 
 @media (min-width: 670px) {
   .AppGrid {
-    grid-template-columns: repeat(var(--apps-cols-md, 3), 1fr);
+    grid-template-columns: repeat(var(--apps-cols-md, 3), minmax(0, 1fr));
   }
 }
 
 @media (min-width: 900px) {
   .AppGrid {
-    grid-template-columns: repeat(var(--apps-cols-lg, 4), 1fr);
+    grid-template-columns: repeat(var(--apps-cols-lg, 4), minmax(0, 1fr));
   }
 }

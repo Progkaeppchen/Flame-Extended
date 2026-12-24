@@ -1,9 +1,10 @@
 const express = require('express');
 const { auth, requireAuth } = require('../middleware');
 const asyncWrapper = require('../middleware/asyncWrapper');
+const { createControls } = require('../utils/homeAssistantControls');
 const { DEFAULT, settingsStore, publicSettings, validateSettings, testConnection, getSwitches } = require('../utils/homeAssistant');
 
-const createRouter = ({ store = settingsStore, check = testConnection, list = getSwitches } = {}) => {
+const createRouter = ({ store = settingsStore, check = testConnection, list = getSwitches, controls = createControls({ store }) } = {}) => {
   const router = express.Router();
   router.use(auth, requireAuth);
   router.use((req, res, next) => {
@@ -40,6 +41,14 @@ const createRouter = ({ store = settingsStore, check = testConnection, list = ge
 
   router.get('/switches', asyncWrapper(async (req, res) => {
     res.json({ success: true, data: await list(await store.read()) });
+  }));
+
+  router.get('/app-states', asyncWrapper(async (req, res) => {
+    res.json({ success: true, data: await controls.snapshot() });
+  }));
+
+  router.post('/apps/:id/action', asyncWrapper(async (req, res) => {
+    res.json({ success: true, data: await controls.command(req.params.id, req.body) });
   }));
 
   router.post('/test', asyncWrapper(async (req, res) => {
