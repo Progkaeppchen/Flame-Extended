@@ -1,6 +1,7 @@
 const asyncWrapper = require('../../middleware/asyncWrapper');
 const App = require('../../models/App');
 const ErrorResponse = require('../../utils/ErrorResponse');
+const { normalizeAppEntity } = require('../../utils/homeAssistantEntity');
 const { isDangerousUrl } = require('../../utils/urlSafety');
 const runStatusChecks = require('../../utils/runStatusChecks');
 
@@ -24,7 +25,7 @@ const updateApp = asyncWrapper(async (req, res, next) => {
     );
   }
 
-  let body = { ...req.body };
+  let body = normalizeAppEntity({ ...req.body });
 
   if (isDangerousUrl(body.url) || isDangerousUrl(body.statusCheckUrl)) {
     return next(new ErrorResponse('Invalid URL scheme', 400));

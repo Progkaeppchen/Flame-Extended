@@ -5,6 +5,7 @@ const STATUS_FIELDS = [
   'statusCheckedAt',
   'statusCheckEnabled',
   'statusCheckUrl',
+  'homeAssistantEntity',
 ];
 
 const redactAppForGuest = (plainApp) => {

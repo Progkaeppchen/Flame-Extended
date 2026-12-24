@@ -8,6 +8,7 @@ export const newAppTemplate: NewApp = {
   description: '',
   statusCheckEnabled: false,
   statusCheckUrl: '',
+  homeAssistantEntity: null,
 };
 
 export const appTemplate: App = {

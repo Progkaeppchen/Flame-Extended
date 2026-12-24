@@ -44,3 +44,31 @@ test('08_app-source adds and removes apps.source', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+const assignmentMigration = require('../db/migrations/10_app-home-assistant');
+
+test('10_app-home-assistant preserves legacy apps and allows durable nullable assignments', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flame-ha-mig-'));
+  const sequelize = new Sequelize({ dialect: 'sqlite', storage: path.join(dir, 'db.sqlite'), logging: false });
+  try {
+    const qi = sequelize.getQueryInterface();
+    await sequelize.query('CREATE TABLE apps (id INTEGER PRIMARY KEY, name VARCHAR(255))');
+    await sequelize.query("INSERT INTO apps (name) VALUES ('legacy')");
+    await assignmentMigration.up(qi);
+    await assignmentMigration.up(qi); // retry after interrupted migration
+    assert.ok((await qi.describeTable('apps')).homeAssistantEntity.allowNull);
+    let [rows] = await sequelize.query('SELECT name, homeAssistantEntity FROM apps');
+    assert.deepStrictEqual(rows, [{ name: 'legacy', homeAssistantEntity: null }]);
+    await sequelize.query("UPDATE apps SET homeAssistantEntity = 'switch.jellyfin' WHERE name = 'legacy'");
+    [rows] = await sequelize.query('SELECT homeAssistantEntity FROM apps');
+    assert.strictEqual(rows[0].homeAssistantEntity, 'switch.jellyfin');
+    await sequelize.query('UPDATE apps SET homeAssistantEntity = NULL');
+    [rows] = await sequelize.query('SELECT homeAssistantEntity FROM apps');
+    assert.strictEqual(rows[0].homeAssistantEntity, null);
+    await assignmentMigration.down(qi);
+    assert.ok(!('homeAssistantEntity' in (await qi.describeTable('apps'))));
+  } finally {
+    await sequelize.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

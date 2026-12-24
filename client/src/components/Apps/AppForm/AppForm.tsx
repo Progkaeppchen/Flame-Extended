@@ -9,12 +9,14 @@ import { inputHandler, newAppTemplate } from '../../../utility';
 import { bindActionCreators } from 'redux';
 import { actionCreators } from '../../../store';
 import { State } from '../../../store/reducers';
+import { HomeAssistantEntityPicker } from './HomeAssistantEntityPicker';
 
 interface Props {
   modalHandler: () => void;
+  isOpen: boolean;
 }
 
-export const AppForm = ({ modalHandler }: Props): JSX.Element => {
+export const AppForm = ({ modalHandler, isOpen }: Props): JSX.Element => {
   const appInUpdate = useSelector((state: State) => state.apps.appInUpdate);
 
   const dispatch = useDispatch();
@@ -81,6 +83,7 @@ export const AppForm = ({ modalHandler }: Props): JSX.Element => {
       data.append('isPublic', `${formData.isPublic ? 1 : 0}`);
       data.append('statusCheckEnabled', `${formData.statusCheckEnabled ? 1 : 0}`);
       data.append('statusCheckUrl', formData.statusCheckUrl || '');
+      data.append('homeAssistantEntity', formData.homeAssistantEntity || '');
 
       return data;
     };
@@ -246,6 +249,17 @@ export const AppForm = ({ modalHandler }: Props): JSX.Element => {
           />
           <span>Optional - reachability is checked here instead of the app URL.</span>
         </InputGroup>
+      )}
+
+      {/* HOME ASSISTANT: mounted only when the editor is open. */}
+      {isOpen && (
+        <HomeAssistantEntityPicker
+          value={formData.homeAssistantEntity ?? null}
+          onChange={(entity) => setFormData((previous) => ({
+            ...previous,
+            homeAssistantEntity: entity,
+          }))}
+        />
       )}
 
       {/* VISIBILITY */}
