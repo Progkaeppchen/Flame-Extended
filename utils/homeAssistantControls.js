@@ -1,8 +1,15 @@
 const ErrorResponse = require('./ErrorResponse');
 const { isSwitchEntity } = require('./homeAssistantEntity');
-const { getSwitches, readSwitchState, setSwitchState } = require('./homeAssistant');
+const { getSwitches, readSwitchDetails, setSwitchState } = require('./homeAssistant');
 
 const CONFIRM_TIMEOUT = 60000;
+const details = (value) => typeof value === 'string' ? { state: value } : value || { state: 'unknown' };
+const confirmed = (current, target) => current.stackState === undefined ? current.state === target : current.stackState === target && current.state === target;
+const settled = (operation, current) => {
+  if (current.stackState === 'busy') { operation.observedBusy = true; return false; }
+  return confirmed(current, operation.target) || (operation.observedBusy && current.stackState !== undefined && current.stackState !== 'unknown');
+};
+const publicDetails = (current) => ({ state: current.state, ...(current.stackState === undefined ? {} : { stackState: current.stackState }) });
 
 const parseAppId = (id) => {
   if (typeof id !== 'string' || !/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id)) || String(Number(id)) !== id) {
@@ -25,7 +32,7 @@ const createControls = ({
   findApp = (id) => require('../models/App').findByPk(id),
   findApps = () => require('../models/App').findAll({ attributes: ['id', 'homeAssistantEntity'], raw: true }),
   list = getSwitches,
-  readState = readSwitchState,
+  readState = readSwitchDetails,
   writeState = setSwitchState,
   now = Date.now,
 }) => {
@@ -44,7 +51,7 @@ const createControls = ({
     const key = keyFor(settings, entity);
     const operation = pending.get(key);
     if (!operation) return null;
-    if (!active.has(entity) && (operation.until <= now() || current === operation.target)) {
+    if (!active.has(entity) && (operation.until <= now() || settled(operation, current))) {
       pending.delete(key);
       return null;
     }
@@ -63,13 +70,13 @@ const createControls = ({
       const apps = (await findApps()).filter((app) => isSwitchEntity(app.homeAssistantEntity));
       if (!apps.length) return { enabled: true, apps: [] };
       const { switches } = await list(settings);
-      const states = new Map(switches.map((item) => [item.entityId, item.state]));
+      const states = new Map(switches.map((item) => [item.entityId, details(item)]));
       return {
         enabled: true,
         apps: apps.map((app) => {
           const entityId = app.homeAssistantEntity;
-          const state = states.get(entityId) || 'unknown';
-          return { appId: app.id, entityId, state, pending: pendingState(settings, entityId, state) };
+          const current = states.get(entityId) || { state: 'unknown' };
+          return { appId: app.id, entityId, ...publicDetails(current), pending: pendingState(settings, entityId, current) };
         })
       };
     })().finally(() => { statusRequest = null; });
@@ -90,21 +97,24 @@ const createControls = ({
     active.add(entity);
     let operation;
     let settings;
-    let state = 'unknown';
+    let observed = { state: 'unknown' };
     try {
       settings = await store.read();
       if (!settings.enabled) throw new ErrorResponse('Home Assistant integration is disabled.', 409);
       const key = keyFor(settings, entity);
-      state = await readState(settings, entity);
+      observed = details(await readState(settings, entity));
+      if (observed.stackState === 'busy') throw new ErrorResponse('Home Assistant stack is still running its sequence.', 409);
+      if (observed.stackState === 'unknown') throw new ErrorResponse('Home Assistant stack status is unknown.', 409);
+      if (observed.stackState === 'partial' && target === 'on') throw new ErrorResponse('Stop the partially running stack before starting it again.', 409);
       const existing = pending.get(key);
-      if (existing && existing.until > now() && state !== existing.target) {
+      if (existing && existing.until > now() && !settled(existing, observed)) {
         throw new ErrorResponse('Waiting for the previous switch command to finish.', 409);
       }
       pending.delete(key);
-      if (state !== 'on' && state !== 'off') {
+      if (observed.state !== 'on' && observed.state !== 'off') {
         throw new ErrorResponse('Switch state is unknown or unavailable.', 409);
       }
-      if (state === target) return { appId: id, entityId: entity, state, pending: null };
+      if (confirmed(observed, target)) return { appId: id, entityId: entity, ...publicDetails(observed), pending: null };
 
       // Recheck the assignment and settings immediately before the action.
       const current = await findApp(id);
@@ -120,12 +130,13 @@ const createControls = ({
       // HA. Keep the pending guard; never automatically retry a service call.
       await writeState(settings, entity, target);
       try {
-        state = await readState(settings, entity);
+        observed = details(await readState(settings, entity));
       } catch {
-        state = 'unknown';
+        observed = { state: 'unknown' };
       }
-      if (state === target) pending.delete(key);
-      return { appId: id, entityId: entity, state, pending: state === target ? null : target };
+      const finished = settled(operation, observed);
+      if (finished) pending.delete(key);
+      return { appId: id, entityId: entity, ...publicDetails(observed), pending: finished ? null : target };
     } finally {
       if (operation) operation.until = now() + CONFIRM_TIMEOUT;
       active.delete(entity);

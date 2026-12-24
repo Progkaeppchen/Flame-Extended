@@ -8,6 +8,7 @@ interface SwitchEntity {
   entityId: string;
   name: string;
   state: 'on' | 'off' | 'unknown' | 'unavailable';
+  stackState?: 'on' | 'off' | 'busy' | 'partial' | 'unknown';
 }
 
 interface SwitchList {
@@ -84,7 +85,7 @@ export const HomeAssistantEntityPicker = ({ value, onChange }: Props): JSX.Eleme
         {value && !selected && <option value={value}>{value} (saved)</option>}
         {matches.map((item) => (
           <option key={item.entityId} value={item.entityId}>
-            {item.name} ({item.entityId})
+            {item.name}{item.stackState !== undefined ? ' [Stack]' : ''} ({item.entityId})
           </option>
         ))}
       </select>
@@ -92,7 +93,7 @@ export const HomeAssistantEntityPicker = ({ value, onChange }: Props): JSX.Eleme
       <span role="status" aria-live="polite">
         {loading ? 'Loading switches…' : error ? error :
           result?.enabled === false ? 'Home Assistant is disabled in Settings.' :
-          value ? 'State: ' + (selected ? stateLabel[selected.state] : 'Unknown — switch not found') :
+          value ? 'State: ' + (selected ? selected.stackState === 'busy' ? 'Stack running its sequence' : selected.stackState === 'partial' ? 'Stack partially running' : stateLabel[selected.stackState || selected.state] : 'Unknown — switch not found') :
           matches.length === 0 ? 'No matching switches.' : matches.length + ' switches shown.'}
       </span>
       {value && selected && <span>State at last refresh. No automatic polling.</span>}

@@ -4,7 +4,7 @@ const { mkdtemp, rm, stat } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
-  DEFAULT, normalizeUrl, validateSettings, publicSettings, createSettingsStore, testConnection, getSwitches, readSwitchState, setSwitchState,
+  DEFAULT, normalizeUrl, validateSettings, publicSettings, createSettingsStore, testConnection, getSwitches, readSwitchState, readSwitchDetails, setSwitchState,
 } = require('../utils/homeAssistant');
 
 const url = 'http://192.168.1.2:8123';
@@ -143,4 +143,21 @@ test('control calls use fixed paths and only the server-resolved switch', async 
   await assert.rejects(setSwitchState(DEFAULT, entity, 'on', never), { statusCode: 409 });
   await assert.rejects(readSwitchState(config, entity, async () => new Response(JSON.stringify({ entity_id: 'switch.other', state: 'on' }))), { statusCode: 502 });
   await assert.rejects(setSwitchState(config, entity, 'on', async () => { throw new Error(token); }), error => error.statusCode === 502 && !error.message.includes(token));
+});
+
+test('only allowlisted stack status is exposed, malformed or contradictory markers fail closed', async () => {
+  const values = [
+    ['on', 'on', 'on'], ['off', 'off', 'off'], ['on', 'partial', 'partial'],
+    ['off', 'busy', 'busy'], ['on', 'busy', 'busy'], ['off', 'partial', 'unknown'],
+    ['off', 'on', 'unknown'], ['on', { token }, 'unknown'], ['on', token, 'unknown'],
+    ['unavailable', 'on', 'unknown'],
+  ];
+  for (const [state, marker, expected] of values) {
+    const item = { entity_id: 'switch.paperless_stack', state, attributes: { flame_stack_state: marker, secret: token } };
+    const result = await readSwitchDetails(config, item.entity_id, async () => new Response(JSON.stringify(item)));
+    assert.deepEqual(result, { state, stackState: expected });
+    const discovery = await getSwitches(config, async () => new Response(JSON.stringify([item])));
+    assert.deepEqual(discovery.switches[0], { entityId: item.entity_id, name: item.entity_id, state, stackState: expected });
+    assert.ok(!JSON.stringify(discovery).includes(token));
+  }
 });

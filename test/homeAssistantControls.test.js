@@ -104,3 +104,44 @@ test('changed mapping or credentials immediately before dispatch abort', async (
   await assert.rejects(createControls(f.deps).command('1',start),{statusCode:409});
   assert.equal(f.writes.length,0);
 });
+
+test('stack busy state blocks commands even after restart and pending timeout', async () => {
+  const f = fixture();
+  f.deps.readState = async () => ({ state: 'on', stackState: 'busy' });
+  f.deps.list = async () => ({ switches: [{ entityId: entity, state: 'on', stackState: 'busy', secret: 'private' }] });
+  for (const c of [createControls(f.deps), createControls(f.deps)]) {
+    const result = await c.snapshot();
+    assert.deepEqual(result.apps[0], { appId: 1, entityId: entity, state: 'on', stackState: 'busy', pending: null });
+    await assert.rejects(c.command('1', stop), { statusCode: 409 });
+    await assert.rejects(c.command('1', start), { statusCode: 409 });
+    f.advance(CONFIRM_TIMEOUT + 1);
+  }
+  assert.equal(f.writes.length, 0);
+});
+
+test('stack command does not confirm on first member; partial recovery only stops', async () => {
+  const f = fixture();
+  let current = { state: 'off', stackState: 'off' };
+  f.deps.readState = async () => current;
+  f.deps.list = async () => ({ switches: [{ entityId: entity, ...current }] });
+  f.deps.writeState = async (config, e, target) => {
+    f.writes.push([e,target]); current = { state: 'on', stackState: 'busy' };
+  };
+  const c = createControls(f.deps);
+  assert.deepEqual(await c.command('1', start), { appId: 1, entityId: entity, state: 'on', stackState: 'busy', pending: 'on' });
+  await assert.rejects(c.command('2', stop), { statusCode: 409 });
+  current = { state: 'on', stackState: 'partial' };
+  assert.equal((await c.snapshot()).apps[0].pending, null);
+  await assert.rejects(c.command('1', start), { statusCode: 409 });
+  assert.equal((await c.command('1', stop)).pending, 'off');
+  current = { state: 'off', stackState: 'off' };
+  assert.deepEqual((await c.snapshot()).apps[0], { appId: 1, entityId: entity, state: 'off', stackState: 'off', pending: null });
+  assert.deepEqual(f.writes, [[entity,'on'],[entity,'off']]);
+});
+
+test('unknown stack marker is not actionable even with native on state', async () => {
+  const f = fixture();
+  f.deps.readState = async () => ({ state: 'on', stackState: 'unknown' });
+  await assert.rejects(createControls(f.deps).command('1', stop), { statusCode: 409 });
+  assert.equal(f.writes.length, 0);
+});

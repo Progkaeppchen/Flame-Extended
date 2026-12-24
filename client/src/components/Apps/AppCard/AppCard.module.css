@@ -38,13 +38,17 @@
 
 .AppCardDetails {
   text-transform: uppercase;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .AppCardDetails h5 {
   font-size: 1em;
   font-weight: 500;
   color: var(--color-primary);
-  margin-bottom: -4px;
+  margin: 0;
+  line-height: 1.2;
 }
 
 .AppCardDetails span {
@@ -52,6 +56,7 @@
   font-weight: 400;
   font-size: 0.8em;
   opacity: 1;
+  line-height: 1.2;
 }
 
 @media (min-width: 500px) {
@@ -124,6 +129,7 @@
 }
 .ControlStart { color: #43a047; }
 .ControlStop { color: #e53935; }
+.ControlPartial { color: #e3aa42; }
 .ControlUnknown, .ControlWaiting { color: var(--color-accent); opacity: 0.65; }
 .ControlButton:disabled { cursor: default; }
 .ControlSpinner {
