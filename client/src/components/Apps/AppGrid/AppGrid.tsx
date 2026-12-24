@@ -6,6 +6,7 @@ import { App } from '../../../interfaces/App';
 import { AppCard } from '../AppCard/AppCard';
 import { Message } from '../../UI';
 import { hasStoredToken } from '../../../utility';
+import { useHomeAssistantControls } from './useHomeAssistantControls';
 
 // Reordering (and therefore @dnd-kit) is only possible for authenticated users,
 // so the sortable grid is split into its own lazy chunk. The plain grid is the
@@ -31,6 +32,7 @@ interface Props {
 }
 
 const AppGridComponent = (props: Props): JSX.Element => {
+  const controls = useHomeAssistantControls(props.apps);
   // Empty states (unchanged from the presentational version).
   if (!(props.searching || props.apps.length)) {
     return props.totalApps ? (
@@ -53,7 +55,11 @@ const AppGridComponent = (props: Props): JSX.Element => {
   const grid = (
     <div className={classes.AppGrid}>
       {props.apps.map((app: App): JSX.Element => (
-        <AppCard key={app.id} app={app} />
+        <AppCard key={app.id} app={app}
+          control={controls.states[app.id]}
+          busy={controls.busyEntities.includes(app.homeAssistantEntity || '')}
+          onControl={controls.command}
+        />
       ))}
     </div>
   );
@@ -62,7 +68,7 @@ const AppGridComponent = (props: Props): JSX.Element => {
 
   return (
     <Suspense fallback={grid}>
-      <AppGridSortable apps={props.apps} />
+      <AppGridSortable apps={props.apps} controls={controls} />
     </Suspense>
   );
 };

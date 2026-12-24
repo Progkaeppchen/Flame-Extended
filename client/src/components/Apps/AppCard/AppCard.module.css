@@ -73,3 +73,68 @@
   margin-left: 2px;
   object-fit: contain;
 }
+
+/* Only assigned apps receive this wrapper; default cards remain unchanged.
+   Fixed touch target; no proportional icon, font or row-height scaling. */
+.ControlledCard {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+  margin-bottom: 20px;
+}
+.ControlledCard .AppCard {
+  flex: 1 1 0%;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.ControlledCard .AppCardIcon {
+  flex-shrink: 0;
+}
+.ControlledCard .AppCardDetails {
+  min-width: 0;
+}
+.ControlledCard .AppCardDetails h5,
+.ControlledCard .AppCardDetails span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ControlButton {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0 2px 0 0;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ControlButton:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.ControlStart { color: #43a047; }
+.ControlStop { color: #e53935; }
+.ControlUnknown, .ControlWaiting { color: var(--color-accent); opacity: 0.65; }
+.ControlButton:disabled { cursor: default; }
+.ControlSpinner {
+  width: 17px;
+  height: 17px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: controlSpin 0.8s linear infinite;
+}
+@keyframes controlSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ControlSpinner { animation: none; }
+}

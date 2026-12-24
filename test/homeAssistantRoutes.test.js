@@ -12,10 +12,15 @@ test('only authenticated clients can read, save, clear or test; token is write-o
   let reads = 0;
   let checks = 0;
   let lists = 0;
+  let snapshots = 0, commands = 0;
   const app = express();
   app.use(express.json());
   app.use('/ha', createRouter({
     store: { read: async () => { reads++; return settings; }, write: async (value) => { settings = value; } },
+    controls: {
+      snapshot: async () => { snapshots++; return { enabled: true, apps: [] }; },
+      command: async (id, body) => { commands++; assert.equal(id, '7'); assert.deepEqual(body, { action: 'start', expectedEntity: 'switch.jellyfin' }); return { appId: 7, entityId: 'switch.jellyfin', state: 'on', pending: null }; },
+    },
     check: async (value) => { checks++; assert.equal(value.token, 'test.token'); return { connected: true }; },
     list: async (value) => {
       lists++;
@@ -36,7 +41,7 @@ test('only authenticated clients can read, save, clear or test; token is write-o
   });
   try {
     const config = { enabled: true, url: 'http://ha:8123', token: 'test.token' };
-    for (const [method, path, body] of [['GET', '/settings'], ['GET', '/switches'], ['PUT', '/settings', config], ['POST', '/test', {}], ['DELETE', '/settings']]) {
+    for (const [method, path, body] of [['GET', '/settings'], ['GET', '/switches'], ['GET', '/app-states'], ['POST', '/apps/7/action', { action: 'start', expectedEntity: 'switch.jellyfin' }], ['PUT', '/settings', config], ['POST', '/test', {}], ['DELETE', '/settings']]) {
       const guest = await send(method, path, body);
       assert.equal(guest.status, 401);
       await guest.text();
@@ -44,6 +49,8 @@ test('only authenticated clients can read, save, clear or test; token is write-o
     assert.equal(reads, 0);
     assert.equal(checks, 0);
     assert.equal(lists, 0);
+    assert.equal(snapshots, 0);
+    assert.equal(commands, 0);
     const saved = await send('PUT', '/settings', config, true);
     assert.equal(saved.status, 200);
     assert.equal(saved.headers.get('cache-control'), 'no-store');
@@ -57,6 +64,14 @@ test('only authenticated clients can read, save, clear or test; token is write-o
     const checked = await send('POST', '/test', { url: 'http://wrong', token: 'wrong' }, true);
     assert.deepEqual((await checked.json()).data, { connected: true });
     assert.equal(checks, 1);
+    const snapshot = await send('GET', '/app-states', undefined, true);
+    assert.equal(snapshot.headers.get('cache-control'), 'no-store');
+    assert.deepEqual((await snapshot.json()).data, { enabled: true, apps: [] });
+    assert.equal(snapshots, 1);
+    const control = await send('POST', '/apps/7/action', { action: 'start', expectedEntity: 'switch.jellyfin' }, true);
+    assert.equal(control.headers.get('cache-control'), 'no-store');
+    assert.equal((await control.json()).data.state, 'on');
+    assert.equal(commands, 1);
     const cleared = await send('DELETE', '/settings', undefined, true);
     assert.deepEqual((await cleared.json()).data, { enabled: false, url: '', hasToken: false });
     assert.deepEqual(settings, DEFAULT);

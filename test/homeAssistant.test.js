@@ -4,7 +4,7 @@ const { mkdtemp, rm, stat } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
-  DEFAULT, normalizeUrl, validateSettings, publicSettings, createSettingsStore, testConnection, getSwitches,
+  DEFAULT, normalizeUrl, validateSettings, publicSettings, createSettingsStore, testConnection, getSwitches, readSwitchState, setSwitchState,
 } = require('../utils/homeAssistant');
 
 const url = 'http://192.168.1.2:8123';
@@ -115,4 +115,32 @@ test('disabled discovery does not contact HA and errors never echo raw response'
     await assert.rejects(getSwitches(config, async () => response), (error) =>
       error.statusCode === 502 && !error.message.includes(token));
   }
+});
+
+test('control calls use fixed paths and only the server-resolved switch', async () => {
+  const entity = 'switch.jellyfin';
+  const fetchState = async (address, options) => {
+    assert.equal(address, url + '/api/states/' + entity);
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
+    return new Response(JSON.stringify({ entity_id: entity, state: 'off', attributes: { secret: token } }));
+  };
+  assert.equal(await readSwitchState(config, entity, fetchState), 'off');
+  for (const [target, service] of [['on', 'turn_on'], ['off', 'turn_off']]) {
+    assert.equal(await setSwitchState(config, entity, target, async (address, options) => {
+      assert.equal(address, url + '/api/services/switch/' + service);
+      assert.equal(options.method, 'POST');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.headers.Authorization, 'Bearer ' + token);
+      assert.equal(options.headers['Content-Type'], 'application/json');
+      assert.deepEqual(JSON.parse(options.body), { entity_id: entity });
+      return new Response(JSON.stringify([{ secret: token }]));
+    }), undefined);
+  }
+  const never = async () => assert.fail('Unexpected fetch');
+  await assert.rejects(setSwitchState(config, 'light.other', 'on', never), { statusCode: 400 });
+  await assert.rejects(setSwitchState(config, entity, 'toggle', never), { statusCode: 400 });
+  await assert.rejects(setSwitchState(DEFAULT, entity, 'on', never), { statusCode: 409 });
+  await assert.rejects(readSwitchState(config, entity, async () => new Response(JSON.stringify({ entity_id: 'switch.other', state: 'on' }))), { statusCode: 502 });
+  await assert.rejects(setSwitchState(config, entity, 'on', async () => { throw new Error(token); }), error => error.statusCode === 502 && !error.message.includes(token));
 });

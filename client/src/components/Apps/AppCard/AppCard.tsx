@@ -14,17 +14,32 @@ import {
 import { App } from '../../../interfaces';
 import { useSelector } from 'react-redux';
 import { State } from '../../../store/reducers';
+import type { AppControlStatus } from '../AppGrid/useHomeAssistantControls';
 
 interface Props {
   app: App;
+  control?: AppControlStatus;
+  busy?: boolean;
+  onControl?: (app: App, target: 'on' | 'off') => void;
 }
 
-const AppCardComponent = ({ app }: Props): JSX.Element => {
+const AppCardComponent = ({ app, control, busy, onControl }: Props): JSX.Element => {
   // Select only the field this card reads, so unrelated config changes don't
   // re-render every card.
   const appsSameTab = useSelector(
     (state: State) => state.config.config.appsSameTab
   );
+
+  const loggedIn = useSelector((state: State) => state.auth.isAuthenticated);
+  const hasControl = loggedIn && Boolean(app.homeAssistantEntity) && Boolean(onControl);
+  const validControl = control?.entityId === app.homeAssistantEntity ? control : undefined;
+  const state = validControl?.state || 'unknown';
+  const waiting = Boolean(busy || validControl?.pending);
+  const actionable = !waiting && (state === 'on' || state === 'off');
+  const label = waiting ? app.name + ': waiting for Home Assistant' :
+    state === 'on' ? 'Stop ' + app.name + ' (on)' :
+    state === 'off' ? 'Start ' + app.name + ' (off)' :
+    app.name + ': ' + (state === 'unavailable' ? 'switch unavailable' : 'switch status unknown');
 
   const [displayUrl, redirectUrl] = urlParser(app.url);
 
@@ -65,7 +80,7 @@ const AppCardComponent = ({ app }: Props): JSX.Element => {
     iconEl = <Icon icon={iconParser(icon)} />;
   }
 
-  return (
+  const link = (
     <a
       href={redirectUrl}
       target={appsSameTab ? '' : '_blank'}
@@ -91,6 +106,35 @@ const AppCardComponent = ({ app }: Props): JSX.Element => {
         />
       )}
     </a>
+  );
+
+  // Keep the original anchor for unassigned apps and guests. The independent
+  // native button is deliberately a sibling (not a nested interactive link).
+  if (!hasControl) return link;
+  return (
+    <div className={classes.ControlledCard}>
+      {link}
+      <button
+        type="button"
+        className={`${classes.ControlButton} ${waiting ? classes.ControlWaiting :
+          state === 'on' ? classes.ControlStop : state === 'off' ? classes.ControlStart : classes.ControlUnknown}`}
+        aria-label={label}
+        title={label}
+        disabled={!actionable}
+        aria-busy={waiting}
+        onPointerDown={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onTouchStart={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (actionable) onControl?.(app, state === 'on' ? 'off' : 'on');
+        }}
+      >
+        {waiting ? <span className={classes.ControlSpinner} aria-hidden="true" /> :
+          <span aria-hidden="true">{state === 'on' ? '■' : state === 'off' ? '▶' : '?'}</span>}
+      </button>
+    </div>
   );
 };
 
