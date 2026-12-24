@@ -1,0 +1,54 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const { createRouter } = require('../routes/homeAssistant');
+const signToken = require('../utils/signToken');
+const { DEFAULT } = require('../utils/homeAssistant');
+
+test('only authenticated clients can read, save, clear or test; token is write-only', async () => {
+  process.env.SECRET = 'ha-test-secret';
+  process.env.PASSWORD = 'ha-test-password';
+  let settings = { ...DEFAULT };
+  let reads = 0;
+  let checks = 0;
+  const app = express();
+  app.use(express.json());
+  app.use('/ha', createRouter({
+    store: { read: async () => { reads++; return settings; }, write: async (value) => { settings = value; } },
+    check: async (value) => { checks++; assert.equal(value.token, 'test.token'); return { connected: true }; },
+  }));
+  app.use((err, req, res, next) => res.status(err.statusCode || 500).json({ error: err.message }));
+  const server = await new Promise((resolve) => {
+    const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+  });
+  const base = 'http://127.0.0.1:' + server.address().port + '/ha';
+  const send = (method, path, body, authenticated = false) => fetch(base + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(authenticated ? { 'Authorization-Flame': 'Bearer ' + signToken() } : {}) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  try {
+    const config = { enabled: true, url: 'http://ha:8123', token: 'test.token' };
+    for (const [method, path, body] of [['GET', '/settings'], ['PUT', '/settings', config], ['POST', '/test', {}], ['DELETE', '/settings']]) {
+      const guest = await send(method, path, body);
+      assert.equal(guest.status, 401);
+      await guest.text();
+    }
+    assert.equal(reads, 0);
+    assert.equal(checks, 0);
+    const saved = await send('PUT', '/settings', config, true);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.headers.get('cache-control'), 'no-store');
+    assert.deepEqual((await saved.json()).data, { enabled: true, url: config.url, hasToken: true });
+    const read = await send('GET', '/settings', undefined, true);
+    assert.deepEqual((await read.json()).data, { enabled: true, url: config.url, hasToken: true });
+    const checked = await send('POST', '/test', { url: 'http://wrong', token: 'wrong' }, true);
+    assert.deepEqual((await checked.json()).data, { connected: true });
+    assert.equal(checks, 1);
+    const cleared = await send('DELETE', '/settings', undefined, true);
+    assert.deepEqual((await cleared.json()).data, { enabled: false, url: '', hasToken: false });
+    assert.deepEqual(settings, DEFAULT);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

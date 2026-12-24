@@ -1,0 +1,78 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { mkdtemp, rm, stat } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const {
+  DEFAULT, normalizeUrl, validateSettings, publicSettings, createSettingsStore, testConnection,
+} = require('../utils/homeAssistant');
+
+const url = 'http://192.168.1.2:8123';
+const token = 'example.test.token';
+const config = { enabled: true, url, token };
+
+test('only base HTTP(S) addresses are accepted', () => {
+  assert.equal(normalizeUrl(url + '/'), url);
+  assert.equal(normalizeUrl('https://homeassistant.example/'), 'https://homeassistant.example');
+  for (const invalid of ['file:///tmp/test', 'ftp://host', 'http://user:pass@host', 'http://host/api', 'http://host/?x=y', 'http://host/#x', 'bad']) {
+    assert.throws(() => normalizeUrl(invalid), { statusCode: 400 });
+  }
+});
+
+test('settings preserve a blank token only for the same normalized URL', () => {
+  assert.deepEqual(validateSettings({ enabled: true, url: url + '/', token: '' }, config), config);
+  assert.throws(() => validateSettings({ enabled: true, url: 'http://other', token: '' }, config), { statusCode: 400 });
+  assert.equal(validateSettings({ enabled: false, url: 'http://other', token: '' }, config).token, '');
+  assert.throws(() => validateSettings({ enabled: true, url, token: 'bad\r\nheader' }), { statusCode: 400 });
+  assert.throws(() => validateSettings({ enabled: 'true', url, token }), { statusCode: 400 });
+  assert.deepEqual(publicSettings(config), { enabled: true, url, hasToken: true });
+});
+
+test('settings roundtrip independently and are owner-only', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'flame-ha-'));
+  try {
+    const file = join(dir, 'home-assistant.json');
+    const store = createSettingsStore(file);
+    assert.deepEqual(await store.read(), DEFAULT);
+    await store.write(config);
+    assert.deepEqual(await store.read(), config);
+    assert.equal((await stat(file)).mode & 0o777, 0o600);
+    await store.write(DEFAULT);
+    assert.deepEqual(await store.read(), DEFAULT);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('status request is read-only and refuses redirects', async () => {
+  const result = await testConnection(config, async (address, options) => {
+    assert.equal(address, url + '/api/');
+    assert.equal(options.headers.Authorization, 'Bearer ' + token);
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
+    assert.ok(options.signal);
+    return new Response(JSON.stringify({ message: 'API running.' }));
+  });
+  assert.deepEqual(result, { connected: true });
+});
+
+test('connection rejects unauthorized, HTML, oversized and unexpected responses', async () => {
+  for (const response of [
+    new Response(token, { status: 401 }),
+    new Response('<html>login</html>'),
+    new Response('x'.repeat(4097)),
+    new Response(JSON.stringify({ message: token })),
+  ]) {
+    await assert.rejects(testConnection(config, async () => response), (error) => {
+      assert.equal(error.statusCode, 502);
+      assert.ok(!error.message.includes(token));
+      return true;
+    });
+  }
+  await assert.rejects(testConnection(config, async () => { throw new Error(token); }), (error) => {
+    assert.equal(error.statusCode, 502);
+    return !error.message.includes(token);
+  });
+});
+
+test('incomplete settings do not make a network request', async () => {
+  await assert.rejects(testConnection(DEFAULT, async () => assert.fail('Unexpected fetch')), { statusCode: 400 });
+});

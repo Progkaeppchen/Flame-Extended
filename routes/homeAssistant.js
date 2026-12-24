@@ -1,0 +1,51 @@
+const express = require('express');
+const { auth, requireAuth } = require('../middleware');
+const asyncWrapper = require('../middleware/asyncWrapper');
+const { DEFAULT, settingsStore, publicSettings, validateSettings, testConnection } = require('../utils/homeAssistant');
+
+const createRouter = ({ store = settingsStore, check = testConnection } = {}) => {
+  const router = express.Router();
+  router.use(auth, requireAuth);
+  router.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  // Serialize configuration mutations so a simultaneous clear/save cannot
+  // accidentally restore a token based on stale settings.
+  let pending = Promise.resolve();
+  const mutate = (operation) => {
+    const next = pending.then(operation);
+    pending = next.catch(() => {});
+    return next;
+  };
+
+  router.get('/settings', asyncWrapper(async (req, res) => {
+    res.json({ success: true, data: publicSettings(await store.read()) });
+  }));
+
+  router.put('/settings', asyncWrapper(async (req, res) => {
+    const settings = await mutate(async () => {
+      const next = validateSettings(req.body, await store.read());
+      await store.write(next);
+      return next;
+    });
+    res.json({ success: true, data: publicSettings(settings) });
+  }));
+
+  router.delete('/settings', asyncWrapper(async (req, res) => {
+    await mutate(() => store.write({ ...DEFAULT }));
+    res.json({ success: true, data: publicSettings(DEFAULT) });
+  }));
+
+  router.post('/test', asyncWrapper(async (req, res) => {
+    // Test only the saved configuration, never a URL or token supplied by
+    // this endpoint. Available before enabling the future integration.
+    res.json({ success: true, data: await check(await store.read()) });
+  }));
+
+  return router;
+};
+
+module.exports = createRouter();
+module.exports.createRouter = createRouter;

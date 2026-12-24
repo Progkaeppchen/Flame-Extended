@@ -14,6 +14,7 @@ import { UISettings } from './UISettings/UISettings';
 import { WeatherSettings } from './WeatherSettings/WeatherSettings';
 import { PiholeSettings } from './PiholeSettings/PiholeSettings';
 import { CalendarSettings } from './CalendarSettings/CalendarSettings';
+import { HomeAssistantSettings } from './HomeAssistantSettings/HomeAssistantSettings';
 import { DockerSettings } from './DockerSettings/DockerSettings';
 import { Themer } from './Themer/Themer';
 import { AppDetails } from './AppDetails/AppDetails';
@@ -75,6 +76,12 @@ export const Settings = (): JSX.Element => {
               Docker
             </NavLink>
             <NavLink
+              to="/settings/home-assistant"
+              className={navLinkClass}
+            >
+              Home Assistant
+            </NavLink>
+            <NavLink
               to="/settings/theme"
               className={navLinkClass}
             >
@@ -104,6 +111,7 @@ export const Settings = (): JSX.Element => {
               <Route path="/pihole" element={<PiholeSettings />} />
               <Route path="/calendar" element={<CalendarSettings />} />
               <Route path="/docker" element={<DockerSettings />} />
+              <Route path="/home-assistant" element={<HomeAssistantSettings />} />
               <Route path="/theme" element={<Themer />} />
 	      <Route path="/css" element={<StyleSettings />} />
               <Route path="/details" element={<AppDetails />} />
