@@ -1,9 +1,10 @@
 .AppCard {
   position: relative;
-  width: 100%;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 44px;
   display: flex;
   align-items: center;
-  margin-bottom: 20px;
 }
 
 /* Anchored to the card's own icon (top-left corner). It must NOT sit at the
@@ -31,16 +32,19 @@
 }
 
 .AppCardIcon {
+  flex: 0 0 35px;
   width: 35px;
   height: 35px;
   margin-right: 0.5em;
 }
 
 .AppCardDetails {
+  flex: 1 1 auto;
+  min-width: 0;
   text-transform: uppercase;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .AppCardDetails h5 {
@@ -49,6 +53,10 @@
   color: var(--color-primary);
   margin: 0;
   line-height: 1.2;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .AppCardDetails span {
@@ -57,6 +65,10 @@
   font-size: 0.8em;
   opacity: 1;
   line-height: 1.2;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (min-width: 500px) {
@@ -79,33 +91,19 @@
   object-fit: contain;
 }
 
-/* Only assigned apps receive this wrapper; default cards remain unchanged.
-   Fixed touch target; no proportional icon, font or row-height scaling. */
-.ControlledCard {
+/* All cards share exactly the same row, icon, text layout and minimum
+   height; adding a control only reduces the available link width. */
+.CardRow {
   display: flex;
   align-items: center;
   min-width: 0;
+  min-height: 44px;
   gap: 4px;
   margin-bottom: 20px;
 }
-.ControlledCard .AppCard {
-  flex: 1 1 0%;
-  min-width: 0;
-  margin-bottom: 0;
-}
-.ControlledCard .AppCardIcon {
-  flex-shrink: 0;
-}
-.ControlledCard .AppCardDetails {
-  min-width: 0;
-}
-.ControlledCard .AppCardDetails h5,
-.ControlledCard .AppCardDetails span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+
+/* 30px visible square with a 44px independent hit area. The face is
+   centered in that area, with an additional inset from the column edge. */
 .ControlButton {
   flex: 0 0 44px;
   width: 44px;
@@ -114,16 +112,31 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  margin: 0 2px 0 0;
-  border: 1px solid currentColor;
-  border-radius: 6px;
+  margin: 0 8px 0 0;
+  border: 0;
   background: transparent;
-  font-size: 19px;
-  line-height: 1;
   cursor: pointer;
   touch-action: manipulation;
+  color: inherit;
+}
+.ControlFace {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font-size: 15px;
+  line-height: 1;
+  background: transparent;
 }
 .ControlButton:focus-visible {
+  outline: none;
+}
+.ControlButton:focus-visible .ControlFace {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
@@ -133,8 +146,8 @@
 .ControlUnknown, .ControlWaiting { color: var(--color-accent); opacity: 0.65; }
 .ControlButton:disabled { cursor: default; }
 .ControlSpinner {
-  width: 17px;
-  height: 17px;
+  width: 13px;
+  height: 13px;
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;

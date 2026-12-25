@@ -1,7 +1,7 @@
-# Flame Extended 0.4.0 (development preview)
+# Flame Extended 0.5.0 (development preview)
 
 Based on Flame-Revamped 2.0.0. The upstream license and existing features are retained.
-The upstream application version remains 2.0.0 in this preview; 0.4.0 identifies
+The upstream application version remains 2.0.0 in this preview; 0.5.0 identifies
 the Extended feature milestone.
 
 ## Home Assistant connection
@@ -44,10 +44,9 @@ container is stopped before upgrading; do not share that backup.
 
 ## Start and stop controls (0.3.0)
 
-Assigned apps display a separate 44px button on authenticated dashboards: green
+Assigned apps display a separate 30px visible button within a 44px hit area on authenticated dashboards: green
 play for off, red stop for on, grey question mark for unknown/unavailable, and
-a spinner while a command waits for confirmation. Unassigned and guest cards
-retain the original layout. Opening an app still navigates to its link only.
+a spinner while a command waits for confirmation. All cards share a common icon and text layout; unassigned and guest cards omit the control. Opening an app still navigates to its link only.
 The dashboard reads HA state every 15 seconds while visible and every 4 seconds
 while a command is pending; hidden tabs and guests do not poll. This reads HA's
 existing states, not the application URL and not the disks. It is not a health
@@ -59,7 +58,7 @@ switch.turn_on or switch.turn_off. It never uses toggle. Multiple simultaneous
 commands and duplicate mappings are guarded server-side. An unconfirmed command
 is held for up to 60 seconds after the request finishes; no automatic service
 retry is performed. Errors and unavailable states prevent blind switching.
-No database migration is needed for 0.3.0 or 0.4.0.
+No database migration is needed for 0.3.0, 0.4.0 or 0.5.0.
 
 ## Stack switches (0.4.0)
 
@@ -89,6 +88,15 @@ independently stopped stacks. No app URL probes, scheduling or auto-start are
 added by Flame. The example is not an installation-specific configuration;
 check it in HA and test before using with valuable data.
 
+## Card layout refinement (0.5.0)
+
+All apps use an identical row, fixed icon size, title/description line heights
+and 3px text gap. Long titles and descriptions are ellipsized consistently.
+Assigned cards use a 30px square control face with the original 6px corner
+radius, an independent 44px hit area, and a margin from the column edge.
+Guest and unassigned cards still have no control. Stack behavior and data
+are unchanged; no additional polling or disk access.
+
 ## Test build
 
 Build the development branch with Docker using the existing multi-stage
@@ -97,6 +105,6 @@ the original Flame container is stopped. Never mount the live volume twice.
 The copy must be writable by UID 1000. The test container needs PASSWORD and does
 not need the Docker socket or any additional Tailscale container.
 
-    docker build -f .docker/Dockerfile.multiarch -t flame-extended:0.4.0 .
+    docker build -f .docker/Dockerfile.multiarch -t flame-extended:0.5.0 .
 
 Run the server tests and client type check/build via the existing CI workflow.
