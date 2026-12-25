@@ -11,6 +11,7 @@ export interface AppControlStatus {
   appId: number;
   entityId: string;
   state: SwitchState;
+  stackState?: 'on' | 'off' | 'busy' | 'partial' | 'unknown';
   pending: 'on' | 'off' | null;
 }
 interface Snapshot {
@@ -81,7 +82,7 @@ export const useHomeAssistantControls = (apps: App[]): GridControls => {
     };
   }, [active, mappingKey, refresh]);
 
-  const pending = Object.values(states).some((item) => item.pending) || busyEntities.length > 0;
+  const pending = Object.values(states).some((item) => item.pending || item.stackState === 'busy') || busyEntities.length > 0;
   useEffect(() => {
     if (!active) return;
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };

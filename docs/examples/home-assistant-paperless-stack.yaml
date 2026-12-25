@@ -1,0 +1,107 @@
+# Example HA package. Replace ALL four switch IDs in all three lists with
+# your existing Docker switches, in dependency order. Do not copy unchanged.
+# Use unique script IDs and switch names for each independent stack.
+script:
+  flame_paperless_sequence:
+    alias: Flame Paperless sequence
+    mode: single
+    fields:
+      operation:
+        required: true
+        selector:
+          select:
+            options:
+              - start
+              - stop
+    sequence:
+      - condition: template
+        value_template: "{{ operation in ['start', 'stop'] }}"
+      - variables:
+          members:
+            - switch.replace_redis
+            - switch.replace_tika
+            - switch.replace_gotenberg
+            - switch.replace_paperless
+          desired: "{{ 'on' if operation == 'start' else 'off' }}"
+      - repeat:
+          for_each: "{{ members if operation == 'start' else (members | reverse | list) }}"
+          sequence:
+            - if:
+                - condition: template
+                  value_template: "{{ states(repeat.item) not in ['on', 'off'] }}"
+              then:
+                - stop: "A stack member has an unknown state."
+                  error: true
+            - if:
+                - condition: template
+                  value_template: "{{ not is_state(repeat.item, desired) }}"
+              then:
+                - action: "{{ 'switch.turn_on' if operation == 'start' else 'switch.turn_off' }}"
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                - wait_template: "{{ is_state(repeat.item, desired) }}"
+                  timeout: "00:02:00"
+                  continue_on_timeout: true
+                - if:
+                    - condition: template
+                      value_template: "{{ not wait.completed }}"
+                  then:
+                    - stop: "A stack member did not reach its requested state."
+                      error: true
+            # A running-container switch does not necessarily mean ready.
+            # Adapt this pause or add a HA readiness sensor for each dependency.
+            - if:
+                - condition: template
+                  value_template: "{{ operation == 'start' }}"
+              then:
+                - delay: "00:00:08"
+
+template:
+  - switch:
+      - name: Flame Paperless Stack
+        unique_id: flame_paperless_stack
+        optimistic: false
+        state: >-
+          {% set members = ['switch.replace_redis', 'switch.replace_tika',
+                            'switch.replace_gotenberg', 'switch.replace_paperless'] %}
+          {% set ns = namespace(on=0, known=0) %}
+          {% for member in members %}
+            {% if states(member) in ['on', 'off'] %}{% set ns.known = ns.known + 1 %}{% endif %}
+            {% if is_state(member, 'on') %}{% set ns.on = ns.on + 1 %}{% endif %}
+          {% endfor %}
+          {{ ns.on > 0 if ns.known == members | count else none }}
+        attributes:
+          flame_stack_state: >-
+            {% set members = ['switch.replace_redis', 'switch.replace_tika',
+                              'switch.replace_gotenberg', 'switch.replace_paperless'] %}
+            {% set ns = namespace(on=0, known=0) %}
+            {% for member in members %}
+              {% if states(member) in ['on', 'off'] %}{% set ns.known = ns.known + 1 %}{% endif %}
+              {% if is_state(member, 'on') %}{% set ns.on = ns.on + 1 %}{% endif %}
+            {% endfor %}
+            {% if is_state('script.flame_paperless_sequence', 'on') %}busy
+            {% elif not is_state('script.flame_paperless_sequence', 'off') or ns.known != members | count %}unknown
+            {% elif ns.on == members | count %}on
+            {% elif ns.on == 0 %}off
+            {% else %}partial
+            {% endif %}
+        turn_on:
+          - condition: state
+            entity_id: script.flame_paperless_sequence
+            state: "off"
+          - action: script.turn_on
+            target:
+              entity_id: script.flame_paperless_sequence
+            data:
+              variables:
+                operation: start
+        turn_off:
+          - condition: state
+            entity_id: script.flame_paperless_sequence
+            state: "off"
+          - action: script.turn_on
+            target:
+              entity_id: script.flame_paperless_sequence
+            data:
+              variables:
+                operation: stop

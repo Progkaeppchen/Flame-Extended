@@ -33,10 +33,13 @@ const AppCardComponent = ({ app, control, busy, onControl }: Props): JSX.Element
   const loggedIn = useSelector((state: State) => state.auth.isAuthenticated);
   const hasControl = loggedIn && Boolean(app.homeAssistantEntity) && Boolean(onControl);
   const validControl = control?.entityId === app.homeAssistantEntity ? control : undefined;
-  const state = validControl?.state || 'unknown';
-  const waiting = Boolean(busy || validControl?.pending);
+  const stack = validControl?.stackState;
+  const state = stack === 'unknown' ? 'unknown' : validControl?.state || 'unknown';
+  const partial = stack === 'partial';
+  const waiting = Boolean(busy || validControl?.pending || stack === 'busy');
   const actionable = !waiting && (state === 'on' || state === 'off');
   const label = waiting ? app.name + ': waiting for Home Assistant' :
+    partial ? 'Stop ' + app.name + ' (stack partially running)' :
     state === 'on' ? 'Stop ' + app.name + ' (on)' :
     state === 'off' ? 'Start ' + app.name + ' (off)' :
     app.name + ': ' + (state === 'unavailable' ? 'switch unavailable' : 'switch status unknown');
@@ -117,7 +120,7 @@ const AppCardComponent = ({ app, control, busy, onControl }: Props): JSX.Element
       <button
         type="button"
         className={`${classes.ControlButton} ${waiting ? classes.ControlWaiting :
-          state === 'on' ? classes.ControlStop : state === 'off' ? classes.ControlStart : classes.ControlUnknown}`}
+          partial ? classes.ControlPartial : state === 'on' ? classes.ControlStop : state === 'off' ? classes.ControlStart : classes.ControlUnknown}`}
         aria-label={label}
         title={label}
         disabled={!actionable}

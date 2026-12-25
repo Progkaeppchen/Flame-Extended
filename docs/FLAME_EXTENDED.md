@@ -1,7 +1,7 @@
-# Flame Extended 0.3.0 (development preview)
+# Flame Extended 0.4.0 (development preview)
 
 Based on Flame-Revamped 2.0.0. The upstream license and existing features are retained.
-The upstream application version remains 2.0.0 in this preview; 0.3.0 identifies
+The upstream application version remains 2.0.0 in this preview; 0.4.0 identifies
 the Extended feature milestone.
 
 ## Home Assistant connection
@@ -59,8 +59,35 @@ switch.turn_on or switch.turn_off. It never uses toggle. Multiple simultaneous
 commands and duplicate mappings are guarded server-side. An unconfirmed command
 is held for up to 60 seconds after the request finishes; no automatic service
 retry is performed. Errors and unavailable states prevent blind switching.
-Actual stack sequencing belongs to Home Assistant and the next milestone.
-No database migration is needed for 0.3.0.
+No database migration is needed for 0.3.0 or 0.4.0.
+
+## Stack switches (0.4.0)
+
+Configure one Home Assistant template switch per stack. Flame never receives
+member IDs or executes scripts directly; HA owns the start order, reverse stop
+order, waits, timeouts and mutual exclusion. Assign the template switch in the
+same editor as an ordinary switch, where it is marked [Stack]. Existing single
+switch mappings are unchanged.
+
+The template switch can expose a `flame_stack_state` attribute: `off` (all
+members off), `on` (all running), `busy` (sequence executing), `partial` (some
+running, some off), or `unknown`. A partial stack uses the normal switch's
+native `on` state and an amber stop button; stop the remaining members before
+restarting. Unknown states are disabled. The busy indicator and command guard
+also work for actions started from Home Assistant and after Flame restarts;
+no automatic service retries. Unrecognized or inconsistent stack markers fail
+closed. Only this allowlisted attribute is exposed, not raw HA attributes.
+
+See [example HA package](examples/home-assistant-paperless-stack.yaml). Replace
+all placeholder member IDs throughout, verify dependency order and adapt wait
+times/readiness conditions before loading. Use a single `mode: single` script
+per stack and launch via `script.turn_on` so the HA API can return promptly.
+The script waits for each member's switch state, aborts on timeout or unknown
+state and stops in reverse order. A running Docker switch alone is not proof
+that Redis, Tika, Gotenberg, etc. are ready. Keep shared dependencies outside
+independently stopped stacks. No app URL probes, scheduling or auto-start are
+added by Flame. The example is not an installation-specific configuration;
+check it in HA and test before using with valuable data.
 
 ## Test build
 
@@ -70,6 +97,6 @@ the original Flame container is stopped. Never mount the live volume twice.
 The copy must be writable by UID 1000. The test container needs PASSWORD and does
 not need the Docker socket or any additional Tailscale container.
 
-    docker build -f .docker/Dockerfile.multiarch -t flame-extended:0.3.0 .
+    docker build -f .docker/Dockerfile.multiarch -t flame-extended:0.4.0 .
 
 Run the server tests and client type check/build via the existing CI workflow.

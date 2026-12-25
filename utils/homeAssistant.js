@@ -143,6 +143,18 @@ const testConnection = async (settings, fetchImpl = fetch) => {
 // The browser never supplies a URL, token or API path. HA's states API returns
 // all readable entities; project only the switch ID, friendly name and state.
 // No service calls from discovery; no raw HA attributes or context.
+// Template switches can explicitly advertise a bounded stack status. Never
+// expose other HA attributes, and fail closed for an invalid advertised value.
+const switchDetails = (item) => {
+  const state = ['on', 'off', 'unavailable', 'unknown'].includes(item?.state) ? item.state : 'unknown';
+  if (!Object.prototype.hasOwnProperty.call(item?.attributes || {}, 'flame_stack_state')) return { state };
+  const raw = item.attributes.flame_stack_state;
+  const stackState = ['on', 'off', 'busy', 'partial', 'unknown'].includes(raw) &&
+    (raw === 'busy' || raw === 'unknown' || raw === state || (raw === 'partial' && state === 'on'))
+    ? raw : 'unknown';
+  return { state, stackState };
+};
+
 const getSwitches = async (settings, fetchImpl = fetch) => {
   if (!settings.enabled) return { enabled: false, switches: [] };
   const data = await requestJson(settings, '/api/states', 16 * 1024 * 1024, fetchImpl);
@@ -156,9 +168,7 @@ const getSwitches = async (settings, fetchImpl = fetch) => {
     const friendly = item.attributes?.friendly_name;
     const name = typeof friendly === 'string' && friendly.trim()
       ? friendly.trim().slice(0, 255) : entityId;
-    const state = ['on', 'off', 'unavailable', 'unknown'].includes(item.state)
-      ? item.state : 'unknown';
-    unique.set(entityId, { entityId, name, state });
+    unique.set(entityId, { entityId, name, ...switchDetails(item) });
   }
   const switches = [...unique.values()].sort((a, b) =>
     a.name.localeCompare(b.name) || a.entityId.localeCompare(b.entityId));
@@ -170,12 +180,14 @@ const ensureSwitch = (settings, entityId) => {
   if (!isSwitchEntity(entityId)) throw new ErrorResponse('Invalid Home Assistant switch assignment.', 400);
 };
 
-const readSwitchState = async (settings, entityId, fetchImpl = fetch) => {
+const readSwitchDetails = async (settings, entityId, fetchImpl = fetch) => {
   ensureSwitch(settings, entityId);
   const data = await requestJson(settings, '/api/states/' + encodeURIComponent(entityId), 1024 * 1024, fetchImpl);
   if (data?.entity_id !== entityId) throw new ErrorResponse('Invalid Home Assistant state response.', 502);
-  return ['on', 'off', 'unavailable', 'unknown'].includes(data.state) ? data.state : 'unknown';
+  return switchDetails(data);
 };
+
+const readSwitchState = async (...args) => (await readSwitchDetails(...args)).state;
 
 const setSwitchState = async (settings, entityId, target, fetchImpl = fetch) => {
   ensureSwitch(settings, entityId);
@@ -186,4 +198,4 @@ const setSwitchState = async (settings, entityId, target, fetchImpl = fetch) => 
     16 * 1024 * 1024, fetchImpl, { method: 'POST', body: { entity_id: entityId }, timeout: 25000 });
 };
 
-module.exports = { DEFAULT, normalizeUrl, publicSettings, validateSettings, createSettingsStore, settingsStore, testConnection, getSwitches, readSwitchState, setSwitchState };
+module.exports = { DEFAULT, normalizeUrl, publicSettings, validateSettings, createSettingsStore, settingsStore, testConnection, getSwitches, readSwitchState, readSwitchDetails, setSwitchState };
