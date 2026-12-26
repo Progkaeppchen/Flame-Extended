@@ -6,6 +6,8 @@ const STATUS_FIELDS = [
   'statusCheckEnabled',
   'statusCheckUrl',
   'homeAssistantEntity',
+  'homeAssistantStartOnOpen',
+  'homeAssistantStartupDelay',
 ];
 
 const redactAppForGuest = (plainApp) => {

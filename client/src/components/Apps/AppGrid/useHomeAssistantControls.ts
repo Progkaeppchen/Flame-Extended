@@ -6,13 +6,13 @@ import { actionCreators } from '../../../store';
 import { http, HttpError } from '../../../utility/http';
 import { applyAuth } from '../../../utility/applyAuth';
 
-export type SwitchState = 'on' | 'off' | 'unknown' | 'unavailable';
+export type SwitchState = 'on' | 'off' | 'unknown' | 'unavailable' | 'ready' | 'running';
 export interface AppControlStatus {
   appId: number;
   entityId: string;
   state: SwitchState;
   stackState?: 'on' | 'off' | 'busy' | 'partial' | 'unknown';
-  pending: 'on' | 'off' | null;
+  pending: 'on' | 'off' | 'execute' | null;
 }
 interface Snapshot {
   enabled: boolean;
@@ -21,7 +21,7 @@ interface Snapshot {
 export interface GridControls {
   states: Record<number, AppControlStatus>;
   busyEntities: string[];
-  command: (app: App, target: 'on' | 'off') => void;
+  command: (app: App, target: 'on' | 'off' | 'execute') => void;
 }
 
 const API = '/api/home-assistant';
@@ -94,7 +94,7 @@ export const useHomeAssistantControls = (apps: App[]): GridControls => {
     };
   }, [active, pending, refresh]);
 
-  const command = useCallback(async (app: App, target: 'on' | 'off') => {
+  const command = useCallback(async (app: App, target: 'on' | 'off' | 'execute') => {
     const entity = app.homeAssistantEntity;
     if (!activeRef.current || !entity || busy.current.has(entity)) return;
     const epoch = generation.current;
@@ -104,7 +104,7 @@ export const useHomeAssistantControls = (apps: App[]): GridControls => {
     try {
       const { data } = await http.post<{ success: boolean; data: AppControlStatus }>(
         API + '/apps/' + app.id + '/action',
-        { action: target === 'on' ? 'start' : 'stop', expectedEntity: entity },
+        { action: target === 'execute' ? 'execute' : target === 'on' ? 'start' : 'stop', expectedEntity: entity },
         { headers: applyAuth(), timeoutMs: 55000 }
       );
       if (activeRef.current && epoch === generation.current) {
@@ -121,7 +121,7 @@ export const useHomeAssistantControls = (apps: App[]): GridControls => {
     } catch (error) {
       if (activeRef.current && epoch === generation.current) {
         const message = error instanceof HttpError && typeof error.response.data?.error === 'string'
-          ? error.response.data.error : 'Switch command failed or timed out. Check Home Assistant before retrying.';
+          ? error.response.data.error : 'Home Assistant command failed or timed out. Check Home Assistant before retrying.';
         dispatch<any>(actionCreators.createNotification({ title: 'Home Assistant', message }));
         setStates((previous) => {
           const next = { ...previous };

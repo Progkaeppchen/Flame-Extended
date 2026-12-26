@@ -2,9 +2,9 @@ const express = require('express');
 const { auth, requireAuth } = require('../middleware');
 const asyncWrapper = require('../middleware/asyncWrapper');
 const { createControls } = require('../utils/homeAssistantControls');
-const { DEFAULT, settingsStore, publicSettings, validateSettings, testConnection, getSwitches } = require('../utils/homeAssistant');
+const { DEFAULT, settingsStore, publicSettings, validateSettings, testConnection, getSwitches, getEntities } = require('../utils/homeAssistant');
 
-const createRouter = ({ store = settingsStore, check = testConnection, list = getSwitches, controls = createControls({ store }) } = {}) => {
+const createRouter = ({ store = settingsStore, check = testConnection, list = getSwitches, listEntities = getEntities, controls = createControls({ store }) } = {}) => {
   const router = express.Router();
   router.use(auth, requireAuth);
   router.use((req, res, next) => {
@@ -41,6 +41,19 @@ const createRouter = ({ store = settingsStore, check = testConnection, list = ge
 
   router.get('/switches', asyncWrapper(async (req, res) => {
     res.json({ success: true, data: await list(await store.read()) });
+  }));
+
+  router.get('/entities', asyncWrapper(async (req, res) => {
+    res.json({ success: true, data: await listEntities(await store.read()) });
+  }));
+
+  router.post('/apps/:id/launch', asyncWrapper(async (req, res) => {
+    res.json({ success: true, data: await controls.launch(req.params.id, req.body) });
+  }));
+
+  // Authenticated, read-only state check used only by an explicitly opened tab.
+  router.post('/apps/:id/launch-state', asyncWrapper(async (req, res) => {
+    res.json({ success: true, data: await controls.launchState(req.params.id, req.body) });
   }));
 
   router.get('/app-states', asyncWrapper(async (req, res) => {

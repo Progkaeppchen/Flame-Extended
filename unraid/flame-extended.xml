@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Container version="2">
+  <Name>flame-extended</Name>
+  <Repository>ghcr.io/progkaeppchen/flame-extended:0.9.0</Repository>
+  <Registry>https://github.com/Progkaeppchen/Flame-Extended/pkgs/container/flame-extended</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Progkaeppchen/Flame-Extended/issues</Support>
+  <Project>https://github.com/Progkaeppchen/Flame-Extended</Project>
+  <Overview>Lightweight self-hosted application dashboard with optional authenticated Home Assistant start/stop controls and start-on-open. No Docker socket required. Release candidate 0.9.0.</Overview>
+  <Category>Tools:Utilities</Category>
+  <WebUI>http://[IP]:[PORT:5005]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Progkaeppchen/Flame-Extended/main/unraid/flame-extended.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Progkaeppchen/Flame-Extended/main/unraid/flame-extended.png</Icon>
+  <Config Name="Web UI Port" Target="5005" Default="5005" Mode="tcp" Description="Choose an unused host port." Type="Port" Display="always" Required="true" Mask="false">5005</Config>
+  <Config Name="Appdata" Target="/app/data" Default="/mnt/user/appdata/flame-extended" Mode="rw" Description="Persistent data; must be writable by UID 1000." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/flame-extended</Config>
+  <Config Name="Password" Target="PASSWORD" Default="" Mode="" Description="Required strong dashboard admin password." Type="Variable" Display="always" Required="true" Mask="true"/>
+</Container>

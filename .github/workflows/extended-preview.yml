@@ -1,7 +1,7 @@
 name: Flame Extended preview
 on:
   push:
-    branches: ['feature/home-assistant-0.5.0']
+    branches: ['feature/home-assistant-0.9.0']
   workflow_dispatch:
 
 # Preview builds run only from the development branch, never from PRs from
@@ -23,6 +23,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Runtime dependency audit (informational)
+        run: npm audit --omit=dev || true
   client:
     runs-on: ubuntu-latest
     defaults:
@@ -37,10 +39,13 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - name: Client dependency audit (informational)
+        run: npm audit --omit=dev || true
       - run: npm run build
+      - run: test -s dist/icons/favicon.ico && test -s dist/icons/apple-touch-icon-180x180.png && test -s dist/launch.html && test -s dist/launch-flow.mjs
       - run: node test/appCardLayout.cjs
   publish:
-    if: github.repository == 'Progkaeppchen/Flame-Extended' && github.ref == 'refs/heads/feature/home-assistant-0.5.0'
+    if: github.repository == 'Progkaeppchen/Flame-Extended' && github.ref == 'refs/heads/feature/home-assistant-0.9.0'
     needs: [server, client]
     runs-on: ubuntu-latest
     permissions:
@@ -62,10 +67,31 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/progkaeppchen/flame-extended:0.5.0
+            ghcr.io/progkaeppchen/flame-extended:0.9.0
             ghcr.io/progkaeppchen/flame-extended:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.title=Flame Extended
             org.opencontainers.image.source=https://github.com/Progkaeppchen/Flame-Extended
-            org.opencontainers.image.version=0.5.0
+            org.opencontainers.image.version=0.9.0
             org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Inspect published architectures
+        run: |
+          docker buildx imagetools inspect ghcr.io/progkaeppchen/flame-extended:0.9.0 --raw > manifest.json
+          python -c "import json; d=json.load(open('manifest.json')); assert {('linux','amd64'),('linux','arm64')} <= {(m['platform']['os'],m['platform']['architecture']) for m in d.get('manifests',[])}"
+      - name: Smoke test published AMD64 image
+        run: |
+          image=ghcr.io/progkaeppchen/flame-extended:0.9.0
+          docker pull "$image"
+          docker run -d --name flame-preview-smoke -e PASSWORD=ci-only-smoke-password -p 127.0.0.1:15005:5005 "$image"
+          trap 'docker logs flame-preview-smoke; docker rm -f flame-preview-smoke' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:15005/health; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:15005/health
+          test "$(docker exec flame-preview-smoke id -u)" = 1000
+          curl -fsS http://127.0.0.1:15005/api/version | python -c "import json,sys; assert json.load(sys.stdin)['version']=='0.9.0'"
+          curl -fsS http://127.0.0.1:15005/icons/favicon.ico > favicon.ico
+          cmp favicon.ico client/public/icons/favicon.ico
+          curl -fsS http://127.0.0.1:15005/launch.html | grep -q 'Starting application'

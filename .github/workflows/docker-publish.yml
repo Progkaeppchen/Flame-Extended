@@ -1,74 +1,57 @@
-name: Build and publish Docker image
-
-# Publishes the image to Docker Hub.
-# Triggers:
-#   - pushing a version tag like v1.0.0  -> publishes :1.0.0, :1.0 and :latest
-#   - manual "Run workflow" button       -> publishes the tag you type (default :latest)
-#
-# Requires two repository secrets (Settings -> Secrets and variables -> Actions):
-#   DOCKERHUB_USERNAME  your Docker Hub username
-#   DOCKERHUB_TOKEN     a Docker Hub access token with Read/Write/Delete scope
-# See docs/DOCKER_PUBLISH.md for the full setup walkthrough.
-
+name: Publish stable Flame Extended release
 on:
   push:
-    tags:
-      - 'v*'
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Image tag to publish (e.g. latest or v1.0.0)'
-        required: false
-        default: 'latest'
-
-env:
-  # Docker Hub repository name (created under your DOCKERHUB_USERNAME account).
-  IMAGE_NAME: flame-revamped
-
+    tags: ['v*']
+permissions:
+  contents: read
 jobs:
-  build-and-push:
+  verify:
+    if: github.repository == 'Progkaeppchen/Flame-Extended'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+      - name: Verify stable release tag matches package version
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]]
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - run: npm test
+      - run: npm ci --prefix client
+      - run: npm run typecheck --prefix client
+      - run: npm run build --prefix client
+      - run: test -s client/dist/icons/favicon.ico && test -s client/dist/launch.html
+      - run: node client/test/appCardLayout.cjs
+  publish:
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      # Log in BEFORE setting up QEMU. setup-qemu-action pulls
-      # tonistiigi/binfmt from Docker Hub; doing it while authenticated avoids
-      # the anonymous-pull throttling/timeouts ("context deadline exceeded")
-      # that fail the run before we ever reach the build step.
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v4
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Set up QEMU (for arm64 emulation)
-        uses: docker/setup-qemu-action@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Derive image tags
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/metadata-action@v6
         id: meta
-        uses: docker/metadata-action@v6
         with:
-          images: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}
+          images: ghcr.io/progkaeppchen/flame-extended
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-            type=raw,value=${{ github.event.inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' }}
-
-      # Multi-arch via Dockerfile.multiarch (node:24-alpine, with build tools in
-      # the builder stage so the native sqlite3 module compiles for arm64 under
-      # QEMU). The earlier v1.2.0
-      # failure was a bug in that Dockerfile (it re-declared the automatic
-      # BUILDPLATFORM/TARGETPLATFORM args, blanking them) — fixed, and the full
-      # arm64 build was validated locally before re-enabling here.
-      - name: Build and push (linux/amd64, linux/arm64)
-        uses: docker/build-push-action@v7
+            type=raw,value=latest
+      - uses: docker/build-push-action@v7
         with:
           context: .
           file: .docker/Dockerfile.multiarch
@@ -76,6 +59,3 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # GHA cache intentionally left off: a prior failed run wrote an
-          # incompatible cache that broke later builds. Builds are fast enough
-          # without it, and it avoids that cross-run contamination class of bug.

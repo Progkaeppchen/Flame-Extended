@@ -4,16 +4,16 @@ import { http, HttpError } from '../../../utility/http';
 import { applyAuth } from '../../../utility/applyAuth';
 import classes from './AppForm.module.css';
 
-interface SwitchEntity {
+interface ControlEntity {
   entityId: string;
   name: string;
-  state: 'on' | 'off' | 'unknown' | 'unavailable';
+  state: 'on' | 'off' | 'unknown' | 'unavailable' | 'ready' | 'running';
   stackState?: 'on' | 'off' | 'busy' | 'partial' | 'unknown';
 }
 
-interface SwitchList {
+interface EntityList {
   enabled: boolean;
-  switches: SwitchEntity[];
+  entities: ControlEntity[];
 }
 
 interface Props {
@@ -21,7 +21,9 @@ interface Props {
   onChange: (entityId: string | null) => void;
 }
 
-const stateLabel: Record<SwitchEntity['state'], string> = {
+const stateLabel: Record<ControlEntity['state'], string> = {
+  ready: 'Ready',
+  running: 'Running',
   on: 'On',
   off: 'Off',
   unknown: 'Unknown',
@@ -29,7 +31,7 @@ const stateLabel: Record<SwitchEntity['state'], string> = {
 };
 
 export const HomeAssistantEntityPicker = ({ value, onChange }: Props): JSX.Element => {
-  const [result, setResult] = useState<SwitchList | null>(null);
+  const [result, setResult] = useState<EntityList | null>(null);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -40,33 +42,33 @@ export const HomeAssistantEntityPicker = ({ value, onChange }: Props): JSX.Eleme
     setLoading(true);
     setResult(null);
     setError('');
-    http.get<{ success: boolean; data: SwitchList }>('/api/home-assistant/switches', {
+    http.get<{ success: boolean; data: EntityList }>('/api/home-assistant/entities', {
       headers: applyAuth(),
     }).then(({ data }) => {
       if (active) setResult(data.data);
     }).catch((err: unknown) => {
       if (!active) return;
       setError(err instanceof HttpError && typeof err.response.data?.error === 'string'
-        ? err.response.data.error : 'Could not load Home Assistant switches.');
+        ? err.response.data.error : 'Could not load Home Assistant entities.');
     }).finally(() => {
       if (active) setLoading(false);
     });
     return () => { active = false; };
   }, [request]);
 
-  const selected = result?.switches.find((item) => item.entityId === value);
+  const selected = result?.entities.find((item) => item.entityId === value);
   const term = query.trim().toLowerCase();
-  const matches = (result?.switches || []).filter((item) =>
+  const matches = (result?.entities || []).filter((item) =>
     item.entityId === value || item.name.toLowerCase().includes(term) ||
     item.entityId.toLowerCase().includes(term)
   );
 
   return (
     <InputGroup>
-      <label htmlFor="ha-entity">Home Assistant switch (optional)</label>
+      <label htmlFor="ha-entity">Home Assistant entity (optional)</label>
       {result?.enabled && (
         <>
-          <label htmlFor="ha-entity-search" className={classes.EntitySearchLabel}>Search switches</label>
+          <label htmlFor="ha-entity-search" className={classes.EntitySearchLabel}>Search entities</label>
           <input
             id="ha-entity-search"
             type="search"
@@ -81,7 +83,7 @@ export const HomeAssistantEntityPicker = ({ value, onChange }: Props): JSX.Eleme
         value={value || ''}
         onChange={(event) => onChange(event.target.value || null)}
       >
-        <option value="">No switch assigned</option>
+        <option value="">No entity assigned</option>
         {value && !selected && <option value={value}>{value} (saved)</option>}
         {matches.map((item) => (
           <option key={item.entityId} value={item.entityId}>
@@ -89,17 +91,17 @@ export const HomeAssistantEntityPicker = ({ value, onChange }: Props): JSX.Eleme
           </option>
         ))}
       </select>
-      <span>Assign a switch to show start/stop controls on the dashboard.</span>
+      <span>Assign a switch, light or helper for on/off controls, or a script, scene, button or automation for a single action.</span>
       <span role="status" aria-live="polite">
-        {loading ? 'Loading switches…' : error ? error :
+        {loading ? 'Loading entities…' : error ? error :
           result?.enabled === false ? 'Home Assistant is disabled in Settings.' :
-          value ? 'State: ' + (selected ? selected.stackState === 'busy' ? 'Stack running its sequence' : selected.stackState === 'partial' ? 'Stack partially running' : stateLabel[selected.stackState || selected.state] : 'Unknown — switch not found') :
-          matches.length === 0 ? 'No matching switches.' : matches.length + ' switches shown.'}
+          value ? 'State: ' + (selected ? selected.stackState === 'busy' ? 'Stack running its sequence' : selected.stackState === 'partial' ? 'Stack partially running' : stateLabel[selected.stackState || selected.state] : 'Unknown — entity not found') :
+          matches.length === 0 ? 'No matching entities.' : matches.length + ' entities shown.'}
       </span>
       {value && selected && <span>State at last refresh. No automatic polling.</span>}
       <button type="button" className={classes.EntityRefresh} disabled={loading}
         onClick={() => setRequest((previous) => previous + 1)}>
-        Refresh switches
+        Refresh entities
       </button>
     </InputGroup>
   );

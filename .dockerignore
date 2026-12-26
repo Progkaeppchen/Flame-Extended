@@ -14,3 +14,6 @@ log
 test
 docs
 .dev
+# Vite source assets, not the generated server public directory.
+!client/public/
+!client/public/**

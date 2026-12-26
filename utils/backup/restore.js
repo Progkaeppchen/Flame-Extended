@@ -8,6 +8,7 @@ const File = require('../File');
 const ErrorResponse = require('../ErrorResponse');
 const loadConfig = require('../loadConfig');
 const { SECRET_KEYS } = require('./secrets');
+const { normalizeAppEntity } = require('../homeAssistantEntity');
 const { buildBackup } = require('./serialize');
 const { pickKnownKeys } = require('../../controllers/config/updateConfig');
 
@@ -70,7 +71,7 @@ const applyBackup = async (envelope) => {
       await Bookmark.bulkCreate(data.bookmarks, { transaction: t });
     }
     if (data.apps?.length) {
-      await App.bulkCreate(data.apps, { transaction: t });
+      await App.bulkCreate(data.apps.map(app => normalizeAppEntity({ ...app })), { transaction: t });
     }
   });
 

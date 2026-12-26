@@ -1,18 +1,28 @@
-# Flame Revamped
+# Flame Extended
 
-![Homescreen screenshot](.github/home.png)
+<img src="unraid/flame-extended.png" alt="Flame logo" width="100">
 
 Flame is a self-hosted start page for your server. You build your own hub of applications and bookmarks with built-in editors, so there are no config files to write by hand.
 
-Flame Revamped is a maintained fork of [Flame by Paweł Malak](https://github.com/pawelmalak/flame). The original project is no longer updated, so this fork keeps it alive with security fixes, current dependencies and new features. Thanks to Paweł and the original contributors for the app this is built on.
+Flame Extended builds on [Flame Revamped by Alex Stapleton](https://github.com/AlexStapleton/Flame-Revamped), itself a fork of [Flame by Paweł Malak](https://github.com/pawelmalak/flame). It retains the lightweight responsive start page and adds optional authenticated Home Assistant controls. Thanks to both upstream projects and their contributors.
 
-## What's new in this fork
+## Flame Extended features
+
+- Assign Home Assistant switches (including template switches for stacks), lights and input booleans to applications for on/off controls.
+- Assign scripts, scenes, buttons and enabled automations for a single execution action. Automation conditions are respected.
+- Optionally start an assigned on/off service on an ordinary application click, wait until Home Assistant confirms it, add a per-app delay (0–300 seconds), then open the configured HTTP(S) URL. The new tab owns the startup operation; already-running services skip the delay.
+- Manual controls are independent of opening the application. No automatic shutdown, no new periodic application probes, no Docker socket needed for Home Assistant control.
+- No extra proxy or router setup. Works over private networks including Tailscale.
+
+See [Home Assistant setup and release acceptance](docs/FLAME_EXTENDED.md) for examples, upgrade and rollback instructions, security notes and testing. An [Unraid template](unraid/flame-extended.xml) is included for manual installation. Community Applications submission is planned after 1.0 acceptance.
+
+## Inherited Flame Revamped features
 
 - **Calendar widget** that shows your next event in the header and the next few days above Applications, from Google, Outlook, iCloud or Nextcloud calendars.
 - **Pi-hole widget** for one or more Pi-holes (v5 and v6), with click-to-pause for logged-in admins.
 - **Security hardening:** a Content-Security-Policy, sanitized SVG icons, blocked `javascript:` and similar URLs, login tokens tied to the admin password, a random signing key per install, and a non-root container. Details are in [docs/SECURITY_PERFORMANCE_REVIEW.md](docs/SECURITY_PERFORMANCE_REVIEW.md).
 - **Faster homescreen:** about 114 KB of JavaScript instead of 759 KB, because the full icon set is no longer loaded up front.
-- **Smaller, cleaner image:** Node 24 on Alpine, with 0 known CVEs in the 1.8.2 scan ([docs/IMAGE_CVE_REVIEW.md](docs/IMAGE_CVE_REVIEW.md)). Published for amd64 and arm64.
+- **Smaller, cleaner image:** Node 24 on Alpine (historical upstream 1.8.2 scan, not a current guarantee) ([docs/IMAGE_CVE_REVIEW.md](docs/IMAGE_CVE_REVIEW.md)). Published for amd64 and arm64.
 - **Drag-and-drop** reordering of apps and bookmarks on the homescreen when logged in (press and hold on touch screens).
 - **Up/down status** dots for apps.
 - **Backup & Restore** of apps, bookmarks, themes, settings and custom CSS from the settings page.
@@ -39,13 +49,12 @@ The full list of changes is in [CHANGELOG.md](CHANGELOG.md).
 
 ### Docker (recommended)
 
-Images are on Docker Hub as [`alexstapo/flame-revamped`](https://hub.docker.com/r/alexstapo/flame-revamped), for `linux/amd64` and `linux/arm64`.
+Images are published via [GHCR](https://github.com/Progkaeppchen/Flame-Extended/pkgs/container/flame-extended), for `linux/amd64` and `linux/arm64`.
 
 | Tag | Meaning |
 |-----|---------|
-| `latest` | The newest release |
-| `2.0` | The newest 2.0.x release |
-| `2.0.0` | Exactly that release |
+| `0.9.0` | Release candidate for manual acceptance |
+| `latest` | Reserved for stable releases starting with 1.0.0 |
 
 ```sh
 docker run -d \
@@ -54,7 +63,7 @@ docker run -d \
   -v /path/to/data:/app/data \
   -e PASSWORD='choose-a-strong-password' \
   --restart unless-stopped \
-  alexstapo/flame-revamped:latest
+  ghcr.io/progkaeppchen/flame-extended:0.9.0
 ```
 
 Then open `http://<your-server>:5005`. To log in, open the settings (the cog in the bottom left), go to **App** and enter your password.
@@ -69,7 +78,7 @@ Then open `http://<your-server>:5005`. To log in, open the settings (the cog in 
 ```yaml
 services:
   flame:
-    image: alexstapo/flame-revamped:latest
+    image: ghcr.io/progkaeppchen/flame-extended:0.9.0
     container_name: flame
     restart: unless-stopped
     ports:
@@ -98,7 +107,7 @@ Kustomize manifests are in [k8s/base](k8s/base): a namespace, deployment, servic
 
 - The deployment reads `PASSWORD` from a Secret named `flame`, which you create yourself (see below).
 - The data volume is an `emptyDir`, so data is lost when the pod is replaced. Replace it with a PersistentVolumeClaim for real use.
-- The image is `alexstapo/flame-revamped:latest`. Pin a version tag if you prefer.
+- The image is `ghcr.io/progkaeppchen/flame-extended:0.9.0`. Pin a version tag if you prefer.
 
 ```sh
 kubectl create namespace flame
@@ -111,8 +120,8 @@ kubectl apply -k k8s/base
 Flame needs Node.js 22.12 or newer (the image uses Node 24).
 
 ```sh
-git clone https://github.com/AlexStapleton/Flame-Revamped
-cd Flame-Revamped
+git clone https://github.com/Progkaeppchen/Flame-Extended
+cd Flame-Extended
 npm run dev-init          # creates data/ and public/, installs server and client packages
 npm run build --prefix client
 cp -r client/dist/. public/
@@ -141,7 +150,7 @@ Flame reads every file in `/run/secrets` at startup. Each file sets the environm
 ```yaml
 services:
   flame:
-    image: alexstapo/flame-revamped:latest
+    image: ghcr.io/progkaeppchen/flame-extended:0.9.0
     secrets:
       - password
 
@@ -311,13 +320,9 @@ python3 .dev/bookmarks_importer.py --bookmarks <path to bookmarks.html> --data <
 
 ## Screenshots
 
-![Apps screenshot](.github/apps.png)
 
-![Bookmarks screenshot](.github/bookmarks.png)
 
-![Settings screenshot](.github/settings.png)
 
-![Themes screenshot](.github/themes.png)
 
 ## Development
 
@@ -332,8 +337,8 @@ python3 .dev/bookmarks_importer.py --bookmarks <path to bookmarks.html> --data <
 You need Node.js 22.12 or newer.
 
 ```sh
-git clone https://github.com/AlexStapleton/Flame-Revamped
-cd Flame-Revamped
+git clone https://github.com/Progkaeppchen/Flame-Extended
+cd Flame-Extended
 
 cp .env.example .env    # then set PASSWORD and NODE_ENV=development
 npm run dev-init        # run once
@@ -357,11 +362,11 @@ npm run typecheck --prefix client
 docker buildx build \
   --platform linux/amd64,linux/arm64 \
   -f .docker/Dockerfile.multiarch \
-  -t flame-revamped:local \
+  -t flame-extended:local \
   .
 ```
 
-Releases are published to Docker Hub by a GitHub Actions workflow when a `v*` tag is pushed. See [docs/DOCKER_PUBLISH.md](docs/DOCKER_PUBLISH.md).
+The preview workflow publishes pinned candidate images only after tests pass. Stable GitHub tags publish to GHCR only after CI and image validation; the `latest` tag is reserved for stable releases.
 
 ## More documentation
 
@@ -373,4 +378,4 @@ Releases are published to Docker Hub by a GitHub Actions workflow when a `v*` ta
 
 ## Credits and license
 
-Flame was created by [Paweł Malak](https://github.com/pawelmalak/flame). Flame Revamped is maintained by [Alex Stapleton](https://github.com/AlexStapleton). Both are released under the [MIT License](LICENSE.md).
+Flame was created by [Paweł Malak](https://github.com/pawelmalak/flame). Flame Revamped is maintained by [Alex Stapleton](https://github.com/AlexStapleton). Flame Extended preserves their work and attribution under the [MIT License](LICENSE.md).

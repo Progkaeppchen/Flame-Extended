@@ -27,7 +27,7 @@ test('strict IDs and command schema', () => {
   assert.equal(parseAppId('1'), 1);
   assert.deepEqual(parseCommand(start), { target: 'on', expectedEntity: entity });
   for (const id of ['0','01','-1','1e2','1\n','9007199254740992','1/2',1]) assert.throws(() => parseAppId(id), { statusCode: 400 });
-  for (const body of [null, [], { ...start, service: 'toggle' }, { ...start, url: 'http://else' }, { ...start, action: 'toggle' }, { ...start, expectedEntity: 'light.other' }]) {
+  for (const body of [null, [], { ...start, service: 'toggle' }, { ...start, url: 'http://else' }, { ...start, action: 'toggle' }, { ...start, expectedEntity: 'sensor.other' }]) {
     assert.throws(() => parseCommand(body), { statusCode: 400 });
   }
 });
@@ -144,4 +144,57 @@ test('unknown stack marker is not actionable even with native on state', async (
   f.deps.readState = async () => ({ state: 'on', stackState: 'unknown' });
   await assert.rejects(createControls(f.deps).command('1', stop), { statusCode: 409 });
   assert.equal(f.writes.length, 0);
+});
+
+test('action entities execute only their allowed action and never start/stop', async () => {
+  const f = fixture();
+  f.apps[0].homeAssistantEntity = 'script.example';
+  f.setState('ready');
+  const c = createControls(f.deps);
+  const command = { action: 'execute', expectedEntity: 'script.example' };
+  await c.command('1', command);
+  assert.deepEqual(f.writes, [['script.example', 'execute']]);
+  await assert.rejects(c.command('1', { ...command, action: 'start' }), { statusCode: 400 });
+  f.setState('running');
+  await assert.rejects(c.command('1', command), { statusCode: 409 });
+  await assert.rejects(c.command('2', command), { statusCode: 409 });
+  assert.equal(f.writes.length, 1);
+});
+
+test('opt-in launch uses current stored URL, delay and fresh state, never client URLs', async () => {
+  const f = fixture(), c = createControls(f.deps);
+  Object.assign(f.apps[0], { url: 'http://server:8096', homeAssistantStartupDelay: 15 });
+  await assert.rejects(c.launch('1', start), { statusCode: 409 });
+  f.apps[0].homeAssistantStartOnOpen = true;
+  await assert.rejects(c.launch('1', { ...start, url: 'http://wrong' }), { statusCode: 400 });
+  const result = await c.launch('1', start);
+  assert.deepEqual(result, { appId: 1, entityId: entity, state: 'on', pending: null, url: 'http://server:8096/', delaySeconds: 15, alreadyOn: false });
+  assert.equal((await c.launch('1', start)).alreadyOn, true);
+  assert.equal((await c.launchState('1', start)).state, 'on');
+  assert.equal(f.writes.length, 1);
+  f.apps[0].homeAssistantStartOnOpen = false;
+  await assert.rejects(c.launchState('1', start), { statusCode: 409 });
+});
+test('launch state waits for the full stack and is read-only', async () => {
+  const f = fixture();
+  Object.assign(f.apps[0], { url: 'server:8000', homeAssistantStartOnOpen: true, homeAssistantStartupDelay: 10 });
+  let state = { state: 'off', stackState: 'off' };
+  f.deps.readState = async () => state;
+  f.deps.writeState = async (cfg, e, target) => { f.writes.push([e,target]); state = {state:'on',stackState:'busy'}; };
+  const c = createControls(f.deps);
+  assert.equal((await c.launch('1', start)).pending, 'on');
+  assert.equal((await c.launchState('1', start)).stackState, 'busy');
+  state = { state: 'on', stackState: 'on' };
+  assert.equal((await c.launchState('1', start)).pending, null);
+  assert.equal(f.writes.length, 1);
+});
+test('an uncertain action failure is not automatically repeated', async () => {
+  const f = fixture();
+  f.apps[0].homeAssistantEntity = 'button.test';
+  f.setState('ready');
+  f.deps.writeState = async () => { f.writes.push('dispatch'); throw new Error('network'); };
+  const c = createControls(f.deps), action = { action: 'execute', expectedEntity: 'button.test' };
+  await assert.rejects(c.command('1', action), /network/);
+  await assert.rejects(c.command('1', action), { statusCode: 409 });
+  assert.equal(f.writes.length, 1);
 });

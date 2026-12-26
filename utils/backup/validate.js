@@ -1,5 +1,5 @@
 const { isDangerousUrl } = require('../urlSafety');
-const { isSwitchEntity } = require('../homeAssistantEntity');
+const { normalizeAppEntity } = require('../homeAssistantEntity');
 
 const SCHEMA_VERSION = 1;
 
@@ -28,8 +28,12 @@ const validateBackup = (obj) => {
   }
   for (const key of ['apps', 'bookmarks']) {
     for (const item of obj.data[key] || []) {
-      if (key === 'apps' && item?.homeAssistantEntity != null && !isSwitchEntity(item.homeAssistantEntity)) {
-        return { ok: false, error: 'Backup contains an invalid Home Assistant switch assignment.' };
+      if (key === 'apps' && item) {
+        try {
+          normalizeAppEntity({ ...item });
+        } catch {
+          return { ok: false, error: 'Backup contains an invalid Home Assistant assignment or startup setting.' };
+        }
       }
       if (
         item &&

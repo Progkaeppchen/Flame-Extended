@@ -91,7 +91,7 @@ export async function checkVersion(
 
   // Fallbacks if /api/version is unreachable. The server normally supplies these
   // (its own defaults point at this repo); keep them in sync with routes/version.js.
-  const ownerRepo = `${owner || 'AlexStapleton'}/${repo || 'Flame-Revamped'}`;
+  const ownerRepo = `${owner || 'Progkaeppchen'}/${repo || 'Flame-Extended'}`;
   const branch = (pkgName === 'flame-dev')
     ? (branches?.dev || 'main')
     : (branches?.stable || 'main');

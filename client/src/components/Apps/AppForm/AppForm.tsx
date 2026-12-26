@@ -9,6 +9,7 @@ import { inputHandler, newAppTemplate } from '../../../utility';
 import { bindActionCreators } from 'redux';
 import { actionCreators } from '../../../store';
 import { State } from '../../../store/reducers';
+import { isToggleEntity } from '../../../utility/homeAssistantEntity';
 import { HomeAssistantEntityPicker } from './HomeAssistantEntityPicker';
 
 interface Props {
@@ -84,6 +85,8 @@ export const AppForm = ({ modalHandler, isOpen }: Props): JSX.Element => {
       data.append('statusCheckEnabled', `${formData.statusCheckEnabled ? 1 : 0}`);
       data.append('statusCheckUrl', formData.statusCheckUrl || '');
       data.append('homeAssistantEntity', formData.homeAssistantEntity || '');
+      data.append('homeAssistantStartOnOpen', formData.homeAssistantStartOnOpen ? '1' : '0');
+      data.append('homeAssistantStartupDelay', String(formData.homeAssistantStartupDelay ?? 0));
 
       return data;
     };
@@ -258,8 +261,28 @@ export const AppForm = ({ modalHandler, isOpen }: Props): JSX.Element => {
           onChange={(entity) => setFormData((previous) => ({
             ...previous,
             homeAssistantEntity: entity,
+            homeAssistantStartOnOpen: isToggleEntity(entity) && Boolean(previous.homeAssistantStartOnOpen),
           }))}
         />
+      )}
+
+      {isToggleEntity(formData.homeAssistantEntity) && (
+        <InputGroup>
+          <label htmlFor="ha-start-on-open">Start service when opening application</label>
+          <select id="ha-start-on-open" name="homeAssistantStartOnOpen"
+            value={formData.homeAssistantStartOnOpen ? 1 : 0}
+            onChange={(e) => inputChangeHandler(e, { isBool: true })}>
+            <option value={0}>Disabled</option><option value={1}>Enabled</option>
+          </select>
+          <span>Signed-in users only. Wait for Home Assistant, then open a new tab. No application health checks are performed.</span>
+          {formData.homeAssistantStartOnOpen && <>
+            <label htmlFor="ha-start-delay">Additional startup delay (seconds)</label>
+            <input id="ha-start-delay" name="homeAssistantStartupDelay" type="number" min={0} max={300} step={1} required
+              value={formData.homeAssistantStartupDelay ?? 0}
+              onChange={(e) => inputChangeHandler(e, { isNumber: true })} />
+            <span>Wait after Home Assistant confirms a successful start. Already running services open without this delay.</span>
+          </>}
+        </InputGroup>
       )}
 
       {/* VISIBILITY */}
