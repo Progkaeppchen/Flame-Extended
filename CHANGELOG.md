@@ -6,6 +6,7 @@
 - 0.7: searchable switch, light, input_boolean, script, scene, button, and enabled automation assignments; fixed server-side action mapping; automation conditions are respected.
 - 0.9: original Flame favicon and Apple Touch icons, Unraid artwork/template, version identity, migration, backup compatibility, and release documentation.
 - Existing custom title, theme, app layout, 30 px control face and 44 px hit area remain unchanged.
+- Security: update audited dependencies, including DOMPurify, React Router, body-parser, Multer, undici and patched tar; retain two moderate node-schedule/cron-parser audit findings without force-downgrading (fixed cron inputs).
 - No public 1.0.0 release yet. This is the manual acceptance candidate.
 
 ## 0.5.0 and earlier

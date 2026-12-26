@@ -22,7 +22,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: flame
-          image: alexstapo/flame-revamped:latest
+          image: ghcr.io/progkaeppchen/flame-extended:0.9.0
           # Flame refuses to start without PASSWORD. Create the Secret first:
           #   kubectl -n flame create secret generic flame --from-literal=password='<strong password>'
           env:
