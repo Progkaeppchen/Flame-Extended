@@ -111,13 +111,12 @@ const AppCardComponent = ({ app, control, busy, onControl }: Props): JSX.Element
     </a>
   );
 
-  // Keep the original anchor for unassigned apps and guests. The independent
-  // native button is deliberately a sibling (not a nested interactive link).
-  if (!hasControl) return link;
+  // Share the same row layout for all apps, including guest/unassigned apps.
+  // The independent native button remains a sibling, not a nested link.
   return (
-    <div className={classes.ControlledCard}>
+    <div className={classes.CardRow}>
       {link}
-      <button
+      {hasControl && <button
         type="button"
         className={`${classes.ControlButton} ${waiting ? classes.ControlWaiting :
           partial ? classes.ControlPartial : state === 'on' ? classes.ControlStop : state === 'off' ? classes.ControlStart : classes.ControlUnknown}`}
@@ -134,9 +133,11 @@ const AppCardComponent = ({ app, control, busy, onControl }: Props): JSX.Element
           if (actionable) onControl?.(app, state === 'on' ? 'off' : 'on');
         }}
       >
-        {waiting ? <span className={classes.ControlSpinner} aria-hidden="true" /> :
-          <span aria-hidden="true">{state === 'on' ? '■' : state === 'off' ? '▶' : '?'}</span>}
-      </button>
+        <span className={classes.ControlFace} aria-hidden="true">
+          {waiting ? <span className={classes.ControlSpinner} /> :
+            <span>{state === 'on' ? '■' : state === 'off' ? '▶' : '?'}</span>}
+        </span>
+      </button>}
     </div>
   );
 };

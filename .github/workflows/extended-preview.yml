@@ -1,7 +1,7 @@
 name: Flame Extended preview
 on:
   push:
-    branches: ['feature/home-assistant-0.4.0']
+    branches: ['feature/home-assistant-0.5.0']
   workflow_dispatch:
 
 # Preview builds run only from the development branch, never from PRs from
@@ -38,8 +38,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - run: node test/appCardLayout.cjs
   publish:
-    if: github.repository == 'Progkaeppchen/Flame-Extended' && github.ref == 'refs/heads/feature/home-assistant-0.4.0'
+    if: github.repository == 'Progkaeppchen/Flame-Extended' && github.ref == 'refs/heads/feature/home-assistant-0.5.0'
     needs: [server, client]
     runs-on: ubuntu-latest
     permissions:
@@ -61,10 +62,10 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/progkaeppchen/flame-extended:0.4.0
+            ghcr.io/progkaeppchen/flame-extended:0.5.0
             ghcr.io/progkaeppchen/flame-extended:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.title=Flame Extended
             org.opencontainers.image.source=https://github.com/Progkaeppchen/Flame-Extended
-            org.opencontainers.image.version=0.4.0
+            org.opencontainers.image.version=0.5.0
             org.opencontainers.image.revision=${{ github.sha }}
