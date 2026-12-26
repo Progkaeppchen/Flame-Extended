@@ -72,3 +72,20 @@ test('10_app-home-assistant preserves legacy apps and allows durable nullable as
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('11 adds opt-in launch settings without changing legacy assignments', async () => {
+  const migration = require('../db/migrations/11_app-home-assistant-launch');
+  const sequelize = new Sequelize({ dialect:'sqlite',storage:':memory:',logging:false });
+  try {
+    const qi = sequelize.getQueryInterface();
+    await sequelize.query('CREATE TABLE apps (id INTEGER PRIMARY KEY, homeAssistantEntity VARCHAR(255))');
+    await sequelize.query("INSERT INTO apps VALUES (1, 'switch.jellyfin')");
+    await migration.up(qi);
+    await migration.up(qi);
+    const [rows] = await sequelize.query('SELECT * FROM apps');
+    assert.deepStrictEqual(rows,[{id:1,homeAssistantEntity:'switch.jellyfin',homeAssistantStartOnOpen:0,homeAssistantStartupDelay:0}]);
+    await migration.down(qi);
+    assert.ok(!('homeAssistantStartOnOpen' in await qi.describeTable('apps')));
+    assert.ok('homeAssistantEntity' in await qi.describeTable('apps'));
+  } finally { await sequelize.close(); }
+});

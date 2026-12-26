@@ -10,6 +10,8 @@ export interface NewApp {
   statusCheckUrl: string;
   // Optional on older API responses; null means no assignment.
   homeAssistantEntity?: string | null;
+  homeAssistantStartOnOpen?: boolean;
+  homeAssistantStartupDelay?: number;
 }
 
 export interface App extends Model, NewApp {

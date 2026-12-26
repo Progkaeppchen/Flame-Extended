@@ -8,9 +8,14 @@ RUN npm run build
 
 # ---- Stage 2: install production server deps ----
 FROM node:24-alpine AS serverbuilder
+RUN apk add --no-cache python3 make g++
 WORKDIR /app
+ENV NODE_ENV=production npm_config_jobs=4 npm_config_python=/usr/bin/python3 npm_config_nodedir=/usr/local
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN test -f /usr/local/include/node/node.h \
+    && test -f /usr/local/include/node/common.gypi \
+    && npm ci --omit=dev --ignore-scripts \
+    && cd node_modules/sqlite3 && npm run rebuild
 
 # ---- Stage 3: assemble the final runtime image ----
 FROM node:24-alpine

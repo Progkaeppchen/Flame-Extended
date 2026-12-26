@@ -36,8 +36,8 @@ function readLocalInfo() {
     {};
 
   // .env override
-  const owner   = process.env.OWNER  || cfg.owner  || 'AlexStapleton';
-  const repo    = process.env.REPO   || cfg.repo   || 'Flame-Revamped';
+  const owner   = process.env.OWNER  || cfg.owner  || 'Progkaeppchen';
+  const repo    = process.env.REPO   || cfg.repo   || 'Flame-Extended';
   const branches = {
     stable: process.env.BRANCH_STABLE || cfg?.branches?.stable || 'main',
     dev:    process.env.BRANCH_DEV    || cfg?.branches?.dev    || 'main',

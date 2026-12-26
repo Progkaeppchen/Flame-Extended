@@ -1,6 +1,6 @@
 {
-  "name": "flame",
-  "version": "2.0.0",
+  "name": "flame-extended",
+  "version": "0.9.0",
   "description": "Self-hosted start page",
   "main": "index.js",
   "scripts": {
@@ -16,7 +16,7 @@
     "skaffold": "concurrently \"npm run init-client\" \"npm run dev-server\""
   },
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "engines": {
     "node": ">=22.12.0"
   },
@@ -43,6 +43,7 @@
     "concurrently": "^10.0.3"
   },
   "overrides": {
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "tar": "^8.2.1"
   }
 }

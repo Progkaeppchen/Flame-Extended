@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { isToggleEntity, isActionEntity } from '../../../utility/homeAssistantEntity';
 import classes from './AppCard.module.css';
 import { Icon } from '../../UI';
 import { SafeSvgIcon } from '../../UI/Icons/SafeSvgIcon/SafeSvgIcon';
@@ -20,7 +21,7 @@ interface Props {
   app: App;
   control?: AppControlStatus;
   busy?: boolean;
-  onControl?: (app: App, target: 'on' | 'off') => void;
+  onControl?: (app: App, target: 'on' | 'off' | 'execute') => void;
 }
 
 const AppCardComponent = ({ app, control, busy, onControl }: Props): JSX.Element => {
@@ -36,13 +37,15 @@ const AppCardComponent = ({ app, control, busy, onControl }: Props): JSX.Element
   const stack = validControl?.stackState;
   const state = stack === 'unknown' ? 'unknown' : validControl?.state || 'unknown';
   const partial = stack === 'partial';
-  const waiting = Boolean(busy || validControl?.pending || stack === 'busy');
-  const actionable = !waiting && (state === 'on' || state === 'off');
+  const singleAction = isActionEntity(app.homeAssistantEntity);
+  const waiting = Boolean(busy || validControl?.pending || stack === 'busy' || state === 'running');
+  const actionable = !waiting && (singleAction ? state === 'ready' : state === 'on' || state === 'off');
   const label = waiting ? app.name + ': waiting for Home Assistant' :
+    singleAction && state === 'ready' ? 'Execute ' + app.name :
     partial ? 'Stop ' + app.name + ' (stack partially running)' :
     state === 'on' ? 'Stop ' + app.name + ' (on)' :
     state === 'off' ? 'Start ' + app.name + ' (off)' :
-    app.name + ': ' + (state === 'unavailable' ? 'switch unavailable' : 'switch status unknown');
+    app.name + ': ' + (state === 'unavailable' ? 'entity unavailable' : 'entity status unknown');
 
   const [displayUrl, redirectUrl] = urlParser(app.url);
 
@@ -94,6 +97,28 @@ const AppCardComponent = ({ app, control, busy, onControl }: Props): JSX.Element
       // PointerSensor so the reorder never starts and the release lands as a
       // navigation (the card opens). Chromium doesn't hijack it the same way.
       draggable={false}
+      onClick={(event) => {
+        if (!loggedIn || !app.homeAssistantStartOnOpen || !isToggleEntity(app.homeAssistantEntity) ||
+            event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        // Allocate the new tab while the user gesture is still active. The tab
+        // itself owns the request/wait, so a hidden opener (iOS) cannot stall it.
+        const tab = window.open('', '_blank');
+        if (!tab) {
+          window.alert('Please allow pop-ups for Flame to start and open this application.');
+          return;
+        }
+        try {
+          tab.opener = null;
+          tab.sessionStorage.setItem('flame-launch-intent', JSON.stringify({
+            id: app.id, entity: app.homeAssistantEntity, createdAt: Date.now()
+          }));
+          tab.location.replace('/launch.html');
+        } catch {
+          tab.close();
+          window.alert('Could not open the startup tab. Please retry.');
+        }
+      }}
     >
       <div className={classes.AppCardIcon}>{iconEl}</div>
       <div className={classes.AppCardDetails}>
@@ -119,7 +144,7 @@ const AppCardComponent = ({ app, control, busy, onControl }: Props): JSX.Element
       {hasControl && <button
         type="button"
         className={`${classes.ControlButton} ${waiting ? classes.ControlWaiting :
-          partial ? classes.ControlPartial : state === 'on' ? classes.ControlStop : state === 'off' ? classes.ControlStart : classes.ControlUnknown}`}
+          partial ? classes.ControlPartial : singleAction && state === 'ready' ? classes.ControlStart : state === 'on' ? classes.ControlStop : state === 'off' ? classes.ControlStart : classes.ControlUnknown}`}
         aria-label={label}
         title={label}
         disabled={!actionable}
@@ -130,12 +155,12 @@ const AppCardComponent = ({ app, control, busy, onControl }: Props): JSX.Element
         onKeyDown={(event) => event.stopPropagation()}
         onClick={(event) => {
           event.stopPropagation();
-          if (actionable) onControl?.(app, state === 'on' ? 'off' : 'on');
+          if (actionable) onControl?.(app, singleAction ? 'execute' : state === 'on' ? 'off' : 'on');
         }}
       >
         <span className={classes.ControlFace} aria-hidden="true">
           {waiting ? <span className={classes.ControlSpinner} /> :
-            <span>{state === 'on' ? '■' : state === 'off' ? '▶' : '?'}</span>}
+            <span>{singleAction && state === 'ready' ? '▷' : state === 'on' ? '■' : state === 'off' ? '▶' : '?'}</span>}
         </span>
       </button>}
     </div>

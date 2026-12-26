@@ -2,7 +2,7 @@ const { readFile, writeFile, rename, unlink } = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const { join } = require('node:path');
 const ErrorResponse = require('./ErrorResponse');
-const { isSwitchEntity } = require('./homeAssistantEntity');
+const { isSwitchEntity, isToggleEntity, isActionEntity, isControlEntity, entityDomain } = require('./homeAssistantEntity');
 
 const DEFAULT = { enabled: false, url: '', token: '' };
 const CONFIG_PATH = join(__dirname, '../data/home-assistant.json');
@@ -155,36 +155,62 @@ const switchDetails = (item) => {
   return { state, stackState };
 };
 
-const getSwitches = async (settings, fetchImpl = fetch) => {
-  if (!settings.enabled) return { enabled: false, switches: [] };
+const entityDetails = (item) => {
+  const domain = entityDomain(item?.entity_id);
+  if (domain === 'switch') return switchDetails(item);
+  if (domain === 'light' || domain === 'input_boolean') {
+    return { state: ['on', 'off', 'unavailable', 'unknown'].includes(item.state) ? item.state : 'unknown' };
+  }
+  if (item.state === 'unavailable') return { state: 'unavailable' };
+  // An unpressed button or unused scene may legitimately have state 'unknown'.
+  if (domain === 'scene' || domain === 'button') return { state: typeof item.state === 'string' ? 'ready' : 'unknown' };
+  if (domain === 'script') return { state: item.state === 'on' ? 'running' : item.state === 'off' ? 'ready' : 'unknown' };
+  // Only trigger enabled automations, preserving their conditions.
+  if (domain === 'automation') return { state: item.state === 'on' ? 'ready' : item.state === 'off' ? 'unavailable' : 'unknown' };
+  return { state: 'unknown' };
+};
+
+const discoverEntities = async (settings, fetchImpl, predicate) => {
+  if (!settings.enabled) return [];
   const data = await requestJson(settings, '/api/states', 16 * 1024 * 1024, fetchImpl);
   if (!Array.isArray(data)) {
     throw new ErrorResponse('The server did not return valid Home Assistant states.', 502);
   }
   const unique = new Map();
   for (const item of data) {
-    if (!isSwitchEntity(item?.entity_id)) continue;
+    if (!predicate(item?.entity_id)) continue;
     const entityId = item.entity_id;
     const friendly = item.attributes?.friendly_name;
     const name = typeof friendly === 'string' && friendly.trim()
       ? friendly.trim().slice(0, 255) : entityId;
-    unique.set(entityId, { entityId, name, ...switchDetails(item) });
+    unique.set(entityId, { entityId, name, ...entityDetails(item) });
   }
-  const switches = [...unique.values()].sort((a, b) =>
+  return [...unique.values()].sort((a, b) =>
     a.name.localeCompare(b.name) || a.entityId.localeCompare(b.entityId));
-  return { enabled: true, switches };
 };
+const getSwitches = async (settings, fetchImpl = fetch) => ({
+  enabled: settings.enabled, switches: await discoverEntities(settings, fetchImpl, isSwitchEntity)
+});
+const getEntities = async (settings, fetchImpl = fetch) => ({
+  enabled: settings.enabled, entities: await discoverEntities(settings, fetchImpl, isControlEntity)
+});
 
 const ensureSwitch = (settings, entityId) => {
   if (!settings.enabled) throw new ErrorResponse('Home Assistant integration is disabled.', 409);
   if (!isSwitchEntity(entityId)) throw new ErrorResponse('Invalid Home Assistant switch assignment.', 400);
 };
 
-const readSwitchDetails = async (settings, entityId, fetchImpl = fetch) => {
-  ensureSwitch(settings, entityId);
+const readEntityDetails = async (settings, entityId, fetchImpl = fetch) => {
+  if (!settings.enabled) throw new ErrorResponse('Home Assistant integration is disabled.', 409);
+  if (!isControlEntity(entityId)) throw new ErrorResponse('Invalid Home Assistant entity assignment.', 400);
   const data = await requestJson(settings, '/api/states/' + encodeURIComponent(entityId), 1024 * 1024, fetchImpl);
   if (data?.entity_id !== entityId) throw new ErrorResponse('Invalid Home Assistant state response.', 502);
-  return switchDetails(data);
+  return entityDetails(data);
+};
+
+const readSwitchDetails = async (settings, entityId, fetchImpl = fetch) => {
+  ensureSwitch(settings, entityId);
+  return readEntityDetails(settings, entityId, fetchImpl);
 };
 
 const readSwitchState = async (...args) => (await readSwitchDetails(...args)).state;
@@ -198,4 +224,19 @@ const setSwitchState = async (settings, entityId, target, fetchImpl = fetch) => 
     16 * 1024 * 1024, fetchImpl, { method: 'POST', body: { entity_id: entityId }, timeout: 25000 });
 };
 
-module.exports = { DEFAULT, normalizeUrl, publicSettings, validateSettings, createSettingsStore, settingsStore, testConnection, getSwitches, readSwitchState, readSwitchDetails, setSwitchState };
+const setEntityState = async (settings, entityId, target, fetchImpl = fetch) => {
+  if (!settings.enabled) throw new ErrorResponse('Home Assistant integration is disabled.', 409);
+  const domain = entityDomain(entityId);
+  let service;
+  const body = { entity_id: entityId };
+  if (isToggleEntity(entityId) && ['on', 'off'].includes(target)) {
+    service = target === 'on' ? 'turn_on' : 'turn_off';
+  } else if (isActionEntity(entityId) && target === 'execute') {
+    service = { script: 'turn_on', scene: 'turn_on', button: 'press', automation: 'trigger' }[domain];
+    if (domain === 'automation') body.skip_condition = false;
+  } else throw new ErrorResponse('Invalid Home Assistant entity action.', 400);
+  await requestJson(settings, '/api/services/' + domain + '/' + service,
+    16 * 1024 * 1024, fetchImpl, { method: 'POST', body, timeout: 25000 });
+};
+
+module.exports = { getEntities, readEntityDetails, setEntityState, DEFAULT, normalizeUrl, publicSettings, validateSettings, createSettingsStore, settingsStore, testConnection, getSwitches, readSwitchState, readSwitchDetails, setSwitchState };

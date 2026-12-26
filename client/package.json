@@ -1,6 +1,6 @@
 {
   "name": "client",
-  "version": "2.0.0",
+  "version": "0.9.0",
   "private": true,
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

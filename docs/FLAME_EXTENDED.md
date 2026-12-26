@@ -1,110 +1,36 @@
-# Flame Extended 0.5.0 (development preview)
+# Flame Extended 0.9.0 — installation and acceptance
 
-Based on Flame-Revamped 2.0.0. The upstream license and existing features are retained.
-The upstream application version remains 2.0.0 in this preview; 0.5.0 identifies
-the Extended feature milestone.
+Based on Flame Revamped and the original MIT-licensed Flame. The favicon and Apple Touch artwork are exact originals from pawelmalak/flame (client/public/icons). The Unraid PNG uses the original 180px Apple icon with the circular favicon silhouette. Attribution remains in LICENSE.md and README.md.
 
-## Home Assistant connection
+## Unraid / standalone Docker
 
-1. Sign in to Flame and open Settings > Home Assistant.
-2. Enter the Home Assistant base URL as reachable from inside the Flame container.
-3. Create a long-lived access token in your Home Assistant user profile; prefer a
-   dedicated account with the minimum permissions that work for your integration.
-4. Save changes, then select Test connection. This calls only GET /api/ on the
-   saved Home Assistant endpoint. No switch or service is called.
-5. Enable the integration to discover switches in the application editor.
+Use `ghcr.io/progkaeppchen/flame-extended:0.9.0` (AMD64/ARM64). The preview does not publish `latest`. The XML in `unraid/flame-extended.xml` is a candidate template for manual install; Community Applications is not yet approved. The Icon URL is `https://raw.githubusercontent.com/Progkaeppchen/Flame-Extended/main/unraid/flame-extended.png` after merging; a preview branch URL may be used for testing before merge. No privileged mode or Docker socket is required for HA controls.
 
-The token is write-only in the UI and is stored in /app/data/home-assistant.json
-(owner-only mode 0600). It is **not encrypted at rest**. It is not part of the
-normal Flame JSON export, so re-enter it after moving to a fresh data directory.
-Full filesystem/appdata backups can contain it: protect those backups. An empty
-token field retains the saved token only if the base URL is unchanged. Remove
-connection deletes the stored credentials from the active settings; revoke the HA
-token in HA if it is no longer needed. HTTPS with a trusted certificate is
-recommended for both browser-to-Flame and Flame-to-HA connections. HTTP sends
-credentials without transport encryption; only use it on a trusted private network.
-The connection test refuses redirects and does not disable TLS validation.
+For an existing installation, stop Flame, make a complete cold backup of the existing /app/data mount (including SQLite, uploads and credentials), then update only the image tag. Keep the existing port, password and appdata path. The path must be writable by UID 1000. Never run two instances against the same SQLite database. Keep backup files private: raw appdata contains the HA token and signing key. The built-in JSON export does not export the HA token and is not a full appdata backup. On rollback, restore the cold appdata copy with the old image, rather than relying on reverse migrations. Migration 11 adds two opt-in fields; old applications retain their mappings and default to no start-on-open.
 
-## Assign switches to applications (since 0.2.0)
+## Home Assistant
 
-Open Applications > Edit and edit an application (or add one). Choose a Home
-Assistant switch using the search field and dropdown. No switch assigned means
-the application works exactly as before. Search by visible name or entity ID.
-State is a read-only snapshot, updated when opening the editor or selecting
-Refresh switches. A saved assignment remains editable even if the integration is
-disabled, unreachable or the switch has disappeared. Only an authenticated user
-can see switches or saved assignments.
+1. Open Settings → Home Assistant, enter the HA base URL reachable from Flame and a long-lived access token, save, then Test connection. Use a dedicated account with the appropriate access, HTTPS if available, and private networking. Keep dashboard admin authentication enabled; anyone with admin access can operate assigned entities.
+2. In Applications → Edit, search for the entity. Supported on/off entities: switch (including existing template stack switches), light, input_boolean. Single-action entities: script, scene, button, enabled automation. Automation triggers respect conditions. A script already running cannot be executed again. Disabled automation or unavailable entities are not actionable. A scene/button can have an initial unknown HA state before its first activation; Flame treats a present available entity as ready, not a missing entity.
+3. For an on/off entity, optionally enable “Start service when opening application” and enter 0–300 seconds. A normal authenticated card click opens a new startup tab, reads HA state, starts once if needed, waits for complete stack confirmation and then the extra delay. An already running service skips the delay. A modified click (Ctrl/Cmd/middle click), guest link or unconfigured app retains ordinary link behavior. Start/stop buttons do not open tabs. Cancelling opening does not undo a start. An already-busy or partial stack can be handled with the existing controls; Flame never automatically retries commands.
+4. For stack examples see [home-assistant-paperless-stack.yaml](examples/home-assistant-paperless-stack.yaml). HA is responsible for startup/shutdown order and reporting `flame_stack_state`. No new periodic service URL probes are performed; the existing optional Flame health check should stay disabled for applications on sleeping disks. The startup tab reads only HA state for a bounded time. HA 'on' is not proof of actual application readiness; configure a delay appropriate to the service.
 
-The server reads GET /api/states only from the saved HA origin and returns a
-minimal projection of switch entities. No raw state attributes or Docker socket are exposed.
-The nullable apps.homeAssistantEntity column is added by migration 10. Legacy
-apps and backups remain unassigned by default. JSON exports include assignments
-but not the HA credential file. Back up the entire appdata directory while the
-container is stopped before upgrading; do not share that backup.
+## Security / release checks
 
-## Start and stop controls (0.3.0)
+The server permits only fixed actions for stored entity IDs, rejects stale assignments and arbitrary targets/service paths, and keeps the token server-side. Guest responses omit control fields; authentication protects discovery, commands and startup-state checks. The startup tab consumes a short-lived session intent and receives only a server-resolved HTTP(S) URL, with no opener link or HA token in the URL. Existing CSP, URL-denylist, SVG sanitation, password-bound authentication and non-root runtime are retained. Historical upstream scan results do not guarantee an advisory-free image.
 
-Assigned apps display a separate 30px visible button within a 44px hit area on authenticated dashboards: green
-play for off, red stop for on, grey question mark for unknown/unavailable, and
-a spinner while a command waits for confirmation. All cards share a common icon and text layout; unassigned and guest cards omit the control. Opening an app still navigates to its link only.
-The dashboard reads HA state every 15 seconds while visible and every 4 seconds
-while a command is pending; hidden tabs and guests do not poll. This reads HA's
-existing states, not the application URL and not the disks. It is not a health
-check: on means HA reports the switch on, not that the app web server is ready.
+## Manual acceptance
 
-Only the stored switch for the application ID can be targeted. The server checks
-the current HA state and rechecks the mapping and settings before calling
-switch.turn_on or switch.turn_off. It never uses toggle. Multiple simultaneous
-commands and duplicate mappings are guarded server-side. An unconfirmed command
-is held for up to 60 seconds after the request finishes; no automatic service
-retry is performed. Errors and unavailable states prevent blind switching.
-No database migration is needed for 0.3.0, 0.4.0 or 0.5.0.
+- Backup and upgrade from 0.5.0. Confirm theme, custom title, old assignments, bookmarks and icon uploads remain.
+- Check settings connection and About version. Verify guest controls are hidden.
+- Set one stopped service (Jellyfin) to start-on-open, delay 15 s. Click ordinary card; observe HA start once, countdown only after HA reports on, then destination opened. Click again while running: no delay, no duplicate start. Test with 0 seconds.
+- Paperless, Immich, Nextcloud: test with their existing template switches. Startup must wait for full stack confirmation before the delay. Test failure / partial stack safely; no navigation. Stop via button.
+- Check iPhone Safari/Tailscale, desktop, popup-blocked case and a cancelled opening; cancel must not automatically stop a running service. Direct launch.html without intent must not start anything.
+- Test light, input_boolean, a harmless script, scene, button, and enabled automation with a condition; blocked/unknown entity cannot act; no arbitrary action data. Existing switches still start/stop normally. Clear a mapping, reassign it and restart Flame.
+- Try invalid delay, edit and save with a custom uploaded icon, remove an entity mapping, and verify values persist. Export JSON, inspect for no HA token, then restore in an isolated test instance. Confirm old backups lacking the fields still import.
+- Favicon (desktop, iPhone add-to-home-screen), Unraid icon and template. Clear browser/Unraid icon cache only if needed. No forced custom title change, 30px visual buttons and 44px touch targets remain.
+- Verify non-root container, health endpoint, image manifest for amd64/arm64; test a clean new appdata install as well as the upgrade. Leave the 1.0.0 tag/release unpublished until manual approval.
 
-## Stack switches (0.4.0)
+### Dependency audit
 
-Configure one Home Assistant template switch per stack. Flame never receives
-member IDs or executes scripts directly; HA owns the start order, reverse stop
-order, waits, timeouts and mutual exclusion. Assign the template switch in the
-same editor as an ordinary switch, where it is marked [Stack]. Existing single
-switch mappings are unchanged.
-
-The template switch can expose a `flame_stack_state` attribute: `off` (all
-members off), `on` (all running), `busy` (sequence executing), `partial` (some
-running, some off), or `unknown`. A partial stack uses the normal switch's
-native `on` state and an amber stop button; stop the remaining members before
-restarting. Unknown states are disabled. The busy indicator and command guard
-also work for actions started from Home Assistant and after Flame restarts;
-no automatic service retries. Unrecognized or inconsistent stack markers fail
-closed. Only this allowlisted attribute is exposed, not raw HA attributes.
-
-See [example HA package](examples/home-assistant-paperless-stack.yaml). Replace
-all placeholder member IDs throughout, verify dependency order and adapt wait
-times/readiness conditions before loading. Use a single `mode: single` script
-per stack and launch via `script.turn_on` so the HA API can return promptly.
-The script waits for each member's switch state, aborts on timeout or unknown
-state and stops in reverse order. A running Docker switch alone is not proof
-that Redis, Tika, Gotenberg, etc. are ready. Keep shared dependencies outside
-independently stopped stacks. No app URL probes, scheduling or auto-start are
-added by Flame. The example is not an installation-specific configuration;
-check it in HA and test before using with valuable data.
-
-## Card layout refinement (0.5.0)
-
-All apps use an identical row, fixed icon size, title/description line heights
-and 3px text gap. Long titles and descriptions are ellipsized consistently.
-Assigned cards use a 30px square control face with the original 6px corner
-radius, an independent 44px hit area, and a margin from the column edge.
-Guest and unassigned cards still have no control. Stack behavior and data
-are unchanged; no additional polling or disk access.
-
-## Test build
-
-Build the development branch with Docker using the existing multi-stage
-Dockerfile. Keep a separate copy of the original /app/data volume, created while
-the original Flame container is stopped. Never mount the live volume twice.
-The copy must be writable by UID 1000. The test container needs PASSWORD and does
-not need the Docker socket or any additional Tailscale container.
-
-    docker build -f .docker/Dockerfile.multiarch -t flame-extended:0.5.0 .
-
-Run the server tests and client type check/build via the existing CI workflow.
+The first candidate's audit reported existing dependencies with advisories. Compatible updates were applied without `npm audit fix --force`, including DOMPurify, React Router, Express transitive body-parser, Multer, undici, and others. The build-only SQLite/node-gyp tar dependency is explicitly overridden to patched tar 8.2.1 (a major dependency update; use the matching Node headers already in the base image rather than the incompatible legacy tar-stream download in node-gyp. The multiarch build check is required). The remaining two moderate npm audit findings concern cron-parser and its parent node-schedule; `utils/jobs.js` only passes two fixed cron expressions, not user input. Do not downgrade node-schedule to 0.1.13 or force an incompatible cron-parser major update. Recheck advisories and runtime reachability at 1.0; a package audit does not scan the operating system image. Until manual approval, version checking points to the candidate branch instead of the old upstream version on main; switch the default branch back to main for 1.0.0.

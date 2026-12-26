@@ -25,7 +25,7 @@ const updateApp = asyncWrapper(async (req, res, next) => {
     );
   }
 
-  let body = normalizeAppEntity({ ...req.body });
+  let body = normalizeAppEntity({ ...req.body }, app);
 
   if (isDangerousUrl(body.url) || isDangerousUrl(body.statusCheckUrl)) {
     return next(new ErrorResponse('Invalid URL scheme', 400));

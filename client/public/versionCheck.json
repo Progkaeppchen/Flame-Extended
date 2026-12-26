@@ -1,0 +1,8 @@
+{
+  "owner": "Progkaeppchen",
+  "repo": "Flame-Extended",
+  "branches": {
+    "stable": "feature/home-assistant-0.9.0",
+    "dev": "feature/home-assistant-0.9.0"
+  }
+}

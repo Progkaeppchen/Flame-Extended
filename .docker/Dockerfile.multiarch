@@ -23,17 +23,22 @@ FROM --platform=$TARGETPLATFORM node:24-alpine AS builder
 RUN apk add --no-cache python3 make g++
 
 WORKDIR /app
-ENV NODE_ENV=production npm_config_jobs=4 npm_config_python=/usr/bin/python3
+ENV NODE_ENV=production npm_config_jobs=4 npm_config_python=/usr/bin/python3 npm_config_nodedir=/usr/local
 COPY package*.json ./
 # Build sqlite3 from source instead of using its published prebuilt, so the
 # binary always matches this image's libc on every target arch. sqlite3 uses
 # its bundled SQLite amalgamation, so no system libsqlite3 is needed at runtime.
+# Use the matching headers shipped with the Node base image; node-gyp need not
+# download/extract a headers archive (the patched tar 8 API no longer supports
+# its legacy stream extraction call).
 # Install scripts are skipped and sqlite3 (the only production dependency with
 # one) is compiled with node-gyp directly. npm 11 deprecates the old
 # `--build-from-source` flag and npm 12 will drop it.
 RUN --mount=type=cache,target=/root/.npm \
     --mount=type=cache,target=/root/.cache/node-gyp \
-    npm ci --omit=dev --ignore-scripts \
+    test -f /usr/local/include/node/node.h \
+    && test -f /usr/local/include/node/common.gypi \
+    && npm ci --omit=dev --ignore-scripts \
     && cd node_modules/sqlite3 && npm run rebuild
 
 # Bring in server sources

@@ -29,8 +29,8 @@ export const AppDetails = (): JSX.Element => {
   const [changelogSource, setChangelogSource] = useState<'local' | 'remote'>('local');
   const lastLocalChangelogRef = useRef<string>('');
   const defaultUpdateUrl = useMemo(() => {
-      const owner = localData.owner || 'AlexStapleton';
-      const repo = localData.repo || 'Flame-Revamped';
+      const owner = localData.owner || 'Progkaeppchen';
+      const repo = localData.repo || 'Flame-Extended';
       const isDev = localData.name === 'flame-dev';
       const branch = isDev
         ? (localData.branches?.dev || 'main')

@@ -4,7 +4,7 @@ const { mkdtemp, rm, stat } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
-  DEFAULT, normalizeUrl, validateSettings, publicSettings, createSettingsStore, testConnection, getSwitches, readSwitchState, readSwitchDetails, setSwitchState,
+  DEFAULT, normalizeUrl, validateSettings, publicSettings, createSettingsStore, testConnection, getSwitches, readSwitchState, readSwitchDetails, setSwitchState, getEntities, readEntityDetails, setEntityState,
 } = require('../utils/homeAssistant');
 
 const url = 'http://192.168.1.2:8123';
@@ -159,5 +159,40 @@ test('only allowlisted stack status is exposed, malformed or contradictory marke
     const discovery = await getSwitches(config, async () => new Response(JSON.stringify([item])));
     assert.deepEqual(discovery.switches[0], { entityId: item.entity_id, name: item.entity_id, state, stackState: expected });
     assert.ok(!JSON.stringify(discovery).includes(token));
+  }
+});
+
+test('new entity discovery projects only allowed domains and normalized action states', async () => {
+  const entries = [
+    {entity_id:'light.lamp',state:'on'}, {entity_id:'input_boolean.helper',state:'off'},
+    {entity_id:'script.test',state:'off'}, {entity_id:'script.running',state:'on'},
+    {entity_id:'scene.test',state:'unknown'}, {entity_id:'button.test',state:'2026-01-01'},
+    {entity_id:'automation.enabled',state:'on'}, {entity_id:'automation.disabled',state:'off'},
+    {entity_id:'sensor.temp',state:'1'}, {entity_id:'lock.door',state:'locked'},
+  ];
+  const result = await getEntities(config, async () => new Response(JSON.stringify(entries.map(e=>({...e,attributes:{secret:token}})))));
+  assert.deepEqual(Object.fromEntries(result.entities.map(e=>[e.entityId,e.state])), {
+    'light.lamp':'on','input_boolean.helper':'off','script.test':'ready','script.running':'running',
+    'scene.test':'ready','button.test':'ready','automation.enabled':'ready','automation.disabled':'unavailable'
+  });
+  assert.ok(!JSON.stringify(result).includes(token));
+  assert.equal((await getEntities(DEFAULT, async()=>assert.fail())).entities.length,0);
+  assert.deepEqual(await readEntityDetails(config,'button.test',async()=>new Response(JSON.stringify({entity_id:'button.test',state:'unavailable'}))), {state:'unavailable'});
+});
+test('new actions call only fixed HA services and never forward arbitrary data', async () => {
+  for (const [entity,target,service] of [
+    ['light.test','on','light/turn_on'],['input_boolean.test','off','input_boolean/turn_off'],
+    ['script.test','execute','script/turn_on'],['scene.test','execute','scene/turn_on'],
+    ['button.test','execute','button/press'],['automation.test','execute','automation/trigger'],
+  ]) {
+    await setEntityState(config,entity,target,async(address,options)=>{
+      assert.equal(address,url+'/api/services/'+service);
+      assert.equal(options.redirect,'error');
+      assert.deepEqual(JSON.parse(options.body),{entity_id:entity,...(entity.startsWith('automation.')?{skip_condition:false}:{})});
+      return new Response('[]');
+    });
+  }
+  for(const [entity,target] of [['lock.test','execute'],['script.test','on'],['switch.test','execute'],['button.test','toggle']]) {
+    await assert.rejects(setEntityState(config,entity,target,async()=>assert.fail()),{statusCode:400});
   }
 });
